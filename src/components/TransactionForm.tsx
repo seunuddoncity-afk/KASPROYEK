@@ -5,13 +5,13 @@ import {
   Loader2,
   Lock,
   Pencil,
+  Plus,
   PlusCircle,
   RotateCcw,
   Save,
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_CATEGORIES,
   type Transaction,
   type TransactionType,
 } from '../types/kasproyek';
@@ -39,8 +39,12 @@ interface TransactionFormProps {
   activeProject: string;
   editingTx: Transaction | null;
   prefillData?: FormPrefillPayload | null;
+  categories: string[];
+  customCategories: string[];
   isSubmitting: boolean;
   isLocked: boolean;
+  onAddCategory: (rawName: string) => string;
+  onDeleteCategory: (name: string) => void;
   onRequireAdmin: () => void;
   onOpenWaInbox?: () => void;
   onSubmit: (payload: TransactionFormPayload, editingId: string | null) => void;
@@ -52,8 +56,12 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   activeProject,
   editingTx,
   prefillData,
+  categories,
+  customCategories,
   isSubmitting,
   isLocked,
+  onAddCategory,
+  onDeleteCategory,
   onRequireAdmin,
   onOpenWaInbox,
   onSubmit,
@@ -61,13 +69,16 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   onNotify,
 }) => {
   const scanInputRef = useRef<HTMLInputElement | null>(null);
+  const addCategoryInputRef = useRef<HTMLInputElement | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
   const [scanStatus, setScanStatus] = useState<{ text: string; isError: boolean } | null>(null);
 
   const [type, setType] = useState<TransactionType>('income');
   const [amountStr, setAmountStr] = useState('');
-  const [category, setCategory] = useState<string>(DEFAULT_CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(() => categories[0] || '');
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [date, setDate] = useState(getTodayIso());
   const [code, setCode] = useState('');
   const [party, setParty] = useState('');
@@ -79,15 +90,16 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     if (editingTx) {
       setType(editingTx.type);
       setAmountStr(formatDigitsInput(String(editingTx.amount || '')));
-      setCategory(editingTx.category || DEFAULT_CATEGORIES[0]);
+      setCategory((editingTx.category || '').toUpperCase());
       setDate(editingTx.date || getTodayIso());
-      setCode(editingTx.code || '');
-      setParty(editingTx.party && editingTx.party !== '-' ? editingTx.party : '');
-      setNote(editingTx.note && editingTx.note !== '-' ? editingTx.note : '');
+      setCode((editingTx.code || '').toUpperCase());
+      setParty(editingTx.party && editingTx.party !== '-' ? editingTx.party.toUpperCase() : '');
+      setNote(editingTx.note && editingTx.note !== '-' ? editingTx.note.toUpperCase() : '');
       setReceiptUrl(editingTx.receiptUrl || '');
       setShowReceiptField(Boolean(editingTx.receiptUrl));
     } else {
       setAmountStr('');
+      setCategory((prev) => prev || categories[0] || '');
       setCode('');
       setParty('');
       setNote('');
@@ -96,6 +108,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     }
     setScanPreviewUrl(null);
     setScanStatus(null);
+    setShowAddCategory(false);
+    setNewCategoryName('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingTx]);
 
   useEffect(() => {
@@ -103,24 +118,47 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     const { data, label } = prefillData;
     setType(data.type);
     setAmountStr(data.amount > 0 ? formatDigitsInput(String(data.amount)) : '');
-    if (data.category) setCategory(data.category);
+    if (data.category) setCategory(data.category.toUpperCase());
     if (data.date) setDate(data.date);
-    setCode(data.code || '');
-    setParty(data.party || '');
-    setNote(data.note || '');
+    setCode((data.code || '').toUpperCase());
+    setParty((data.party || '').toUpperCase());
+    setNote((data.note || '').toUpperCase());
     setReceiptUrl('');
     setShowReceiptField(false);
     setScanPreviewUrl(null);
     setScanStatus({ text: label, isError: false });
   }, [prefillData]);
 
-  const categoryOptions = useMemo(() => {
-    const base = [...DEFAULT_CATEGORIES] as string[];
-    if (category && !base.includes(category)) {
-      return [category, ...base];
+  useEffect(() => {
+    if (showAddCategory) {
+      addCategoryInputRef.current?.focus();
     }
-    return base;
-  }, [category]);
+  }, [showAddCategory]);
+
+  const categoryOptions = useMemo(() => {
+    const merged = [...categories];
+    const current = category.trim().toUpperCase();
+    if (current && !merged.includes(current)) {
+      return [current, ...merged];
+    }
+    return merged;
+  }, [categories, category]);
+
+  const handleSaveNewCategory = () => {
+    const added = onAddCategory(newCategoryName);
+    if (!added) return;
+    setCategory(added);
+    setNewCategoryName('');
+    setShowAddCategory(false);
+  };
+
+  const handleRemoveCustomCategory = (catName: string) => {
+    onDeleteCategory(catName);
+    if (category.trim().toUpperCase() === catName) {
+      const fallback = categories.find((c) => c !== catName) || '';
+      setCategory(fallback);
+    }
+  };
 
   const handleResetFields = () => {
     if (editingTx) {
@@ -135,6 +173,8 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     setDate(getTodayIso());
     setScanPreviewUrl(null);
     setScanStatus(null);
+    setShowAddCategory(false);
+    setNewCategoryName('');
   };
 
   const handleScanFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,19 +192,19 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         setAmountStr(formatDigitsInput(String(data.amount)));
       }
       if (data.category) {
-        setCategory(data.category);
+        setCategory(data.category.toUpperCase());
       }
       if (data.date) {
         setDate(data.date);
       }
       if (data.code) {
-        setCode(data.code);
+        setCode(data.code.toUpperCase());
       }
       if (data.party) {
-        setParty(data.party);
+        setParty(data.party.toUpperCase());
       }
       if (data.note) {
-        setNote(data.note);
+        setNote(data.note.toUpperCase());
       }
       const msg =
         data.amount > 0
@@ -190,11 +230,28 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     e.preventDefault();
     const amount = parseDigits(amountStr);
 
+    let resolvedCategory = category.trim().toUpperCase();
+    if (showAddCategory && newCategoryName.trim()) {
+      const added = onAddCategory(newCategoryName);
+      if (added) {
+        resolvedCategory = added;
+        setCategory(added);
+        setNewCategoryName('');
+        setShowAddCategory(false);
+      }
+    }
+
+    if (!resolvedCategory) {
+      setShowAddCategory(true);
+      onNotify('Tambahkan atau pilih kategori terlebih dahulu.', true);
+      return;
+    }
+
     onSubmit(
       {
         type,
         amount,
-        category: category.trim().toUpperCase() || 'LAINNYA',
+        category: resolvedCategory,
         date: date || getTodayIso(),
         code: code.trim().toUpperCase(),
         party: party.trim().toUpperCase() || '-',
@@ -394,23 +451,117 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         </div>
 
         {/* Category */}
-        <div>
-          <label htmlFor="txCategory" className="block text-xs font-semibold text-slate-600 mb-1">
-            Kategori
-          </label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="txCategory" className="block text-xs font-semibold text-slate-600">
+              Kategori
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddCategory((prev) => !prev);
+                setNewCategoryName('');
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800 cursor-pointer"
+            >
+              {showAddCategory ? (
+                <>
+                  <X className="w-3 h-3" />
+                  <span>Tutup</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3 h-3" />
+                  <span>Tambah Manual</span>
+                </>
+              )}
+            </button>
+          </div>
           <select
             id="txCategory"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            required
             className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-amber-500"
           >
+            {categoryOptions.length === 0 ? (
+              <option value="">Belum ada kategori — klik + Tambah Manual</option>
+            ) : (
+              !category && <option value="">Pilih kategori...</option>
+            )}
             {categoryOptions.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
             ))}
           </select>
+
+          {showAddCategory && (
+            <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={addCategoryInputRef}
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveNewCategory();
+                    } else if (e.key === 'Escape') {
+                      setShowAddCategory(false);
+                      setNewCategoryName('');
+                    }
+                  }}
+                  placeholder="Nama kategori baru..."
+                  maxLength={60}
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium uppercase text-slate-900 outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveNewCategory}
+                  className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  Pakai
+                </button>
+              </div>
+
+              {customCategories.length > 0 && (
+                <div className="pt-1 border-t border-slate-200/80 space-y-1">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Kategori Tersimpan
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {customCategories.map((cat) => (
+                      <span
+                        key={cat}
+                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-medium text-slate-700"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategory(cat);
+                            setShowAddCategory(false);
+                          }}
+                          className="hover:text-slate-950 cursor-pointer"
+                        >
+                          {cat}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomCategory(cat)}
+                          title={`Hapus kategori ${cat}`}
+                          aria-label={`Hapus kategori ${cat}`}
+                          className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Date & Code */}
@@ -452,9 +603,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             id="txParty"
             type="text"
             value={party}
-            onChange={(e) => setParty(e.target.value)}
-            placeholder="Contoh: Toko Besi Maju / Mandor Udin"
-            className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 outline-none focus:border-amber-500"
+            onChange={(e) => setParty(e.target.value.toUpperCase())}
+            placeholder="CONTOH: TOKO BESI MAJU / MANDOR UDIN"
+            className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-xs font-medium uppercase text-slate-900 outline-none focus:border-amber-500"
           />
         </div>
 
@@ -467,9 +618,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             id="txNote"
             rows={2}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Contoh: Semen 25 sak & besi 10mm"
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 outline-none focus:border-amber-500 resize-none"
+            onChange={(e) => setNote(e.target.value.toUpperCase())}
+            placeholder="CONTOH: SEMEN 25 SAK & BESI 10MM"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium uppercase text-slate-900 outline-none focus:border-amber-500 resize-none"
           />
         </div>
 

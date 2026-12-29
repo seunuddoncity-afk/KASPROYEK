@@ -84,10 +84,10 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
               type="text"
               value={newName}
               onChange={(e) => {
-                setNewName(e.target.value);
+                setNewName(e.target.value.toUpperCase());
                 if (error) setError('');
               }}
-              placeholder="Contoh: Renovasi Kantor / Jalan Desa"
+              placeholder="CONTOH: RENOVASI KANTOR / JALAN DESA"
               className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900 uppercase outline-none focus:border-amber-500"
             />
             <button
@@ -116,7 +116,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                       <input
                         type="text"
                         value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onChange={(e) => setRenameDraft(e.target.value.toUpperCase())}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') handleSaveRename(name);
                           if (e.key === 'Escape') setEditingName(null);

@@ -105,9 +105,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => onChangeSearchQuery(e.target.value)}
-            placeholder="Cari keterangan, pihak terkait, kategori, kode, atau nomor kuitansi..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-amber-500"
+            onChange={(e) => onChangeSearchQuery(e.target.value.toUpperCase())}
+            placeholder="CARI KETERANGAN, PIHAK TERKAIT, KATEGORI, KODE, ATAU NOMOR KUITANSI..."
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs uppercase text-slate-900 placeholder:text-slate-400 outline-none focus:border-amber-500"
           />
         </div>
       </div>
@@ -157,12 +157,12 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                       <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
                         {tx.date || '-'}
                       </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                      <div className="mt-0.5 font-mono text-[11px] uppercase text-slate-400">
                         {tx.receiptNo || '-'}
                         {tx.code ? ` · ${tx.code}` : ''}
                       </div>
                     </td>
-                    <td className="py-3 px-4 align-top min-w-[200px]">
+                    <td className="py-3 px-4 align-top min-w-[200px] uppercase">
                       <div className="font-semibold text-slate-900 leading-snug">
                         {tx.category || '-'}
                       </div>
@@ -170,7 +170,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                         {tx.note || '-'}
                       </div>
                     </td>
-                    <td className="py-3 px-4 align-top text-slate-700 font-medium whitespace-nowrap">
+                    <td className="py-3 px-4 align-top text-slate-700 font-medium uppercase whitespace-nowrap">
                       {tx.party || '-'}
                     </td>
                     <td className="py-3 px-4 align-top text-right whitespace-nowrap">

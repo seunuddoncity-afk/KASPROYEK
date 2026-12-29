@@ -397,9 +397,9 @@ export const WaInboxModal: React.FC<WaInboxModalProps> = ({
                     id="waSenderName"
                     type="text"
                     value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
-                    placeholder="Contoh: Mandor Udin"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 outline-none focus:border-amber-500"
+                    onChange={(e) => setSenderName(e.target.value.toUpperCase())}
+                    placeholder="CONTOH: MANDOR UDIN"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs uppercase text-slate-900 outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -415,9 +415,9 @@ export const WaInboxModal: React.FC<WaInboxModalProps> = ({
                   id="waCaptionInput"
                   rows={2}
                   value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  placeholder="Contoh: Beli semen 20 sak Rp 1.400.000 di Toko Besi Maju hari ini"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 outline-none focus:border-amber-500 resize-none"
+                  onChange={(e) => setCaption(e.target.value.toUpperCase())}
+                  placeholder="CONTOH: BELI SEMEN 20 SAK RP 1.400.000 DI TOKO BESI MAJU HARI INI"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs uppercase text-slate-900 outline-none focus:border-amber-500 resize-none"
                 />
               </div>
 

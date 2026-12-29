@@ -6,6 +6,7 @@ import {
   DEFAULT_PROJECT,
   DEFAULT_WA_CONFIG,
   KEY_ADMIN,
+  KEY_CAT,
   KEY_PRJ,
   KEY_TX,
   KEY_WA,
@@ -111,6 +112,16 @@ export default function App() {
     ...DEFAULT_WA_CONFIG,
     ...loadJson<Partial<WaConfig>>(KEY_WA, {}),
   }));
+
+  const [customCategories, setCustomCategories] = useState<string[]>(() => {
+    const loaded = loadJson<string[]>(KEY_CAT, []);
+    if (!Array.isArray(loaded)) return [];
+    return [
+      ...new Set(
+        loaded.map((c) => String(c).trim().toUpperCase()).filter(Boolean),
+      ),
+    ];
+  });
 
   const [adminConfig, setAdminConfig] = useState<AdminAccessConfig>(() => {
     const loaded = loadJson<Partial<AdminAccessConfig>>(KEY_ADMIN, {});
@@ -226,6 +237,14 @@ export default function App() {
     }
   }, [adminConfig]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY_CAT, JSON.stringify(customCategories));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [customCategories]);
+
   // Subscribe to Firebase Auth state for Admin Login
   useEffect(() => {
     const unsubscribe = initAdminAuth((user) => {
@@ -293,6 +312,8 @@ export default function App() {
       totalCount: periodTransactions.length,
     };
   }, [periodTransactions]);
+
+  const availableCategories = customCategories;
 
   const projectCategories = useMemo(() => {
     const projectTx = transactions.filter(
@@ -551,6 +572,34 @@ export default function App() {
     setToast(null);
     notify('Transaksi dipulihkan.');
   };
+
+  // Handlers: Custom Categories
+  const handleAddCategory = useCallback(
+    (rawName: string): string => {
+      const normalized = rawName.trim().toUpperCase();
+      if (!normalized) {
+        notify('Nama kategori tidak boleh kosong.', true);
+        return '';
+      }
+      if (customCategories.includes(normalized)) {
+        notify(`Kategori "${normalized}" sudah ada dan dipilih.`);
+        return normalized;
+      }
+      setCustomCategories((prev) => [...prev, normalized]);
+      notify(`Kategori "${normalized}" ditambahkan.`);
+      return normalized;
+    },
+    [customCategories, notify],
+  );
+
+  const handleDeleteCategory = useCallback(
+    (name: string) => {
+      const normalized = name.trim().toUpperCase();
+      setCustomCategories((prev) => prev.filter((c) => c !== normalized));
+      notify(`Kategori "${normalized}" dihapus.`);
+    },
+    [notify],
+  );
 
   // Handlers: Projects
   const handleSwitchProject = (name: string) => {
@@ -842,8 +891,12 @@ export default function App() {
               activeProject={activeProject}
               editingTx={editingTx}
               prefillData={formPrefill}
+              categories={availableCategories}
+              customCategories={customCategories}
               isSubmitting={isSubmitting}
               isLocked={txLocked}
+              onAddCategory={handleAddCategory}
+              onDeleteCategory={handleDeleteCategory}
               onRequireAdmin={() => setShowAdminModal(true)}
               onOpenWaInbox={() => {
                 setWaInboxInitialTab('submit');

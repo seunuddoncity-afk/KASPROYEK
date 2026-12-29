@@ -73,19 +73,12 @@ export const KEY_TX = 'kasproyek_tx_v1';
 export const KEY_PRJ = 'kasproyek_prj_v1';
 export const KEY_WA = 'kasproyek_wa_v1';
 export const KEY_ADMIN = 'kasproyek_admin_v1';
+export const KEY_CAT = 'kasproyek_cat_v1';
 
 export const OWNER_ADMIN_EMAIL = 'seunuddoncity@gmail.com';
 export const DEFAULT_PROJECT = 'PROYEK UTAMA';
 
-export const DEFAULT_CATEGORIES = [
-  'TERMIN / DP PROYEK',
-  'BON MATERIAL / TOKO BANGUNAN',
-  'UPAH TUKANG',
-  'SEWA ALAT BERAT',
-  'BBM & MOBILISASI',
-  'MAKAN & MINUM',
-  'LAINNYA',
-] as const;
+export const DEFAULT_CATEGORIES: readonly string[] = [];
 
 export const DEFAULT_WA_CONFIG: WaConfig = {
   phone: '',
