@@ -1,0 +1,6 @@
+{
+  "name": "KASPROYEK — Keuangan Pekerjaan Proyek",
+  "description": "Aplikasi pembukuan kas proyek konstruksi, kuitansi PDF, impor/ekspor Excel multi-sheet, dan penyimpanan Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

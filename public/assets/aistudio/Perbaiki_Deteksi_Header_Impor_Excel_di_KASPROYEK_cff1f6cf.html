@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link id="pwaManifestLink" rel="manifest" href="data:application/manifest+json,{}">
+    <title>KASPROYEK — KEUANGAN PEKERJAAN PROYEK</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; text-transform: uppercase; }
+        input, select, textarea, button { text-transform: uppercase; }
+        @media print {
+            @page { size: A4; margin: 12mm; }
+            body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+            body > *:not(#printArea) { display: none !important; }
+            #printArea {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                background: #fff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-md shrink-0">
+                    <svg class="w-6 h-6 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Logo KASPROYEK">
+                        <path d="M3 11l9-7 9 7" />
+                        <path d="M5 10v10h14V10" />
+                        <path d="M12 13v5" />
+                        <path d="M10 15h4" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-none">KASPROYEK</h1>
+                    <p class="text-[11px] text-slate-400 font-medium mt-1">KEUANGAN PROYEK, BON & GOOGLE SHEETS</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="installPwaBtn" onclick="installPWA()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    <span>INSTAL APP</span>
+                </button>
+                <button type="button" onclick="openSheetsModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+                    <i data-lucide="sheet" class="w-4 h-4"></i>
+                    <span>SHEETS</span>
+                </button>
+                <button type="button" onclick="openRecapModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>REKAP</span>
+                </button>
+                <input type="file" id="importExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleImportExcel(event)">
+                <button type="button" onclick="document.getElementById('importExcelInput').click()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>IMPOR EXCEL</span>
+                </button>
+                <button type="button" onclick="exportToCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>EKSPOR CSV</span>
+                </button>
+                <button type="button" onclick="openResetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>HAPUS SEMUA</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 no-print">
+
+        <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-600">PROYEK AKTIF:</span>
+                <select id="projectSelect" onchange="switchProject(this.value)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold bg-slate-50 outline-none"></select>
+                <button type="button" onclick="addProject()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">+ PROYEK</button>
+            </div>
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl flex-wrap gap-1">
+                <button type="button" data-period="all" onclick="setPeriodFilter('all')" class="period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">SEMUA</button>
+                <button type="button" data-period="thisMonth" onclick="setPeriodFilter('thisMonth')" class="period-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">BULAN INI</button>
+                <button type="button" data-period="last30" onclick="setPeriodFilter('last30')" class="period-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">30 HARI</button>
+                <button type="button" data-period="last7" onclick="setPeriodFilter('last7')" class="period-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">7 HARI</button>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <span class="text-xs font-bold text-slate-500">SALDO PROYEK</span>
+                <div id="kpiBalance" class="text-2xl font-extrabold text-slate-900 mt-2">RP 0</div>
+                <div id="kpiStatus" class="text-[11px] font-bold text-slate-500 mt-1">BELUM ADA TRANSAKSI</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-200">
+                <span class="text-xs font-bold text-emerald-700">DANA MASUK</span>
+                <div id="kpiIncome" class="text-2xl font-extrabold text-emerald-700 mt-2">RP 0</div>
+                <div id="kpiIncomeCount" class="text-[11px] font-semibold text-emerald-600 mt-1">0 TRANSAKSI</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-rose-200">
+                <span class="text-xs font-bold text-rose-700">PENGELUARAN</span>
+                <div id="kpiExpense" class="text-2xl font-extrabold text-rose-700 mt-2">RP 0</div>
+                <div id="kpiExpenseCount" class="text-[11px] font-semibold text-rose-600 mt-1">0 TRANSAKSI</div>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-12 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-sm font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-4 h-4 text-amber-500"></i>
+                    <span>CATAT TRANSAKSI PROYEK</span>
+                </h2>
+                <form id="txForm" class="space-y-4">
+                    <!-- TOGGLE TIPE -->
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                        <button type="button" id="btnTypeIncome" onclick="setFormType('income')" class="py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-sm">DANA MASUK</button>
+                        <button type="button" id="btnTypeExpense" onclick="setFormType('expense')" class="py-2 rounded-lg text-xs font-bold text-rose-700">KELUAR</button>
+                    </div>
+                    <input type="hidden" id="txType" value="income">
+
+                    <div>
+                        <label for="txAmount" class="block text-[11px] font-bold text-slate-600 mb-1">NOMINAL (RP)</label>
+                        <input type="text" id="txAmount" inputmode="numeric" required placeholder="CONTOH: 2,500,000" oninput="formatAmountInput(this)"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold outline-none focus:border-amber-500">
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label for="txVolume" class="block text-[11px] font-bold text-slate-600 mb-1">VOLUME</label>
+                            <input type="number" id="txVolume" step="any" min="0" placeholder="1" oninput="calcAmountFromVolPrice()"
+                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label for="txUnit" class="block text-[11px] font-bold text-slate-600 mb-1">SATUAN</label>
+                            <input type="text" id="txUnit" placeholder="LS / SAK"
+                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label for="txUnitPrice" class="block text-[11px] font-bold text-slate-600 mb-1">HARGA SAT.</label>
+                            <input type="text" id="txUnitPrice" inputmode="numeric" placeholder="0" oninput="formatAmountInput(this); calcAmountFromVolPrice();"
+                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="txCategory" class="block text-[11px] font-bold text-slate-600 mb-1">KATEGORI</label>
+                        <select id="txCategory" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none">
+                            <option value="TERMIN / DP PROYEK">TERMIN / DP PROYEK</option>
+                            <option value="BON MATERIAL / TOKO BANGUNAN">BON MATERIAL / TOKO BANGUNAN</option>
+                            <option value="UPAH TUKANG">UPAH TUKANG</option>
+                            <option value="SEWA ALAT BERAT">SEWA ALAT BERAT</option>
+                            <option value="BBM & MOBILISASI">BBM & MOBILISASI</option>
+                            <option value="MAKAN & MINUM">MAKAN & MINUM</option>
+                            <option value="LAINNYA">LAINNYA</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="txDate" class="block text-[11px] font-bold text-slate-600 mb-1">TANGGAL</label>
+                        <input type="date" id="txDate" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+                    </div>
+
+                    <div>
+                        <label for="txCode" class="block text-[11px] font-bold text-slate-600 mb-1">KODE</label>
+                        <input type="text" id="txCode" placeholder="CONTOH: KD-001 / MAT-01" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-amber-500">
+                    </div>
+
+                    <div>
+                        <label for="txParty" class="block text-[11px] font-bold text-slate-600 mb-1">PENERIMA / TOKO / KLIEN</label>
+                        <input type="text" id="txParty" placeholder="CONTOH: TOKO BESI MAJU / MANDOR UDIN" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none">
+                    </div>
+
+                    <div>
+                        <label for="txNote" class="block text-[11px] font-bold text-slate-600 mb-1">KETERANGAN / RINCIAN</label>
+                        <input type="text" id="txNote" placeholder="CONTOH: SEMEN 25 SAK & BESI 10MM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none">
+                    </div>
+
+                    <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>SIMPAN TRANSAKSI</span>
+                    </button>
+                </form>
+            </div>
+
+            <div class="lg:col-span-12 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <h2 class="text-sm font-extrabold text-slate-900">RIWAYAT TRANSAKSI</h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                            <button type="button" data-type="all" onclick="setTableTypeFilter('all')" class="type-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-950 shadow-sm">SEMUA</button>
+                            <button type="button" data-type="income" onclick="setTableTypeFilter('income')" class="type-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-950">MASUK</button>
+                            <button type="button" data-type="expense" onclick="setTableTypeFilter('expense')" class="type-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-950">KELUAR</button>
+                        </div>
+                        <select id="categoryFilter" onchange="renderTable()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold bg-white outline-none">
+                            <option value="all">SEMUA KATEGORI</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="relative mb-4">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="searchInput" oninput="renderTable()" placeholder="CARI KETERANGAN, NAMA, KATEGORI, ATAU NO. KUITANSI..."
+                        class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold outline-none">
+                </div>
+
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-3 font-bold">TANGGAL</th>
+                                <th class="py-3 px-3 font-bold">KATEGORI & KETERANGAN</th>
+                                <th class="py-3 px-3 font-bold">PIHAK TERKAIT</th>
+                                <th class="py-3 px-3 font-bold text-right">NOMINAL</th>
+                                <th class="py-3 px-3 font-bold text-center">STRUK</th>
+                                <th class="py-3 px-3 font-bold text-center">AKSI</th>
+                            </tr>
+                        </thead>
+                        <tbody id="txTableBody" class="divide-y divide-slate-100"></tbody>
+                        <tfoot id="txTableFoot" class="bg-slate-50 border-t border-slate-200 font-bold"></tfoot>
+                    </table>
+                    <div id="emptyTableState" class="hidden py-10 text-center text-slate-400 text-xs font-semibold">
+                        BELUM ADA TRANSAKSI PADA PROYEK INI
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL KUITANSI -->
+    <div id="receiptModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200 no-print">
+                <h3 class="text-sm font-extrabold text-slate-900">KUITANSI PROYEK</h3>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="sendReceiptToWA()" class="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-bold">KIRIM WA</button>
+                    <button type="button" onclick="printElement('receiptPrintContent')" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">CETAK / PDF</button>
+                    <button type="button" onclick="closeReceiptModal()" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">TUTUP</button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto" id="receiptPrintContent">
+                <div class="border-2 border-slate-800 rounded-xl p-6 space-y-5">
+                    <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-2xl font-extrabold text-slate-900">KUITANSI</h2>
+                            <p id="rcpProject" class="text-[11px] font-bold text-slate-500 mt-0.5">PROYEK: -</p>
+                        </div>
+                        <div class="text-right text-xs font-bold">
+                            <div>NO: <span id="rcpNo">-</span></div>
+                            <div class="text-slate-500 mt-1">TGL: <span id="rcpDate">-</span></div>
+                        </div>
+                    </div>
+                    <div class="space-y-3 text-xs font-semibold">
+                        <div class="grid grid-cols-3 gap-2"><div class="text-slate-500">PIHAK TERKAIT</div><div class="col-span-2 font-bold">: <span id="rcpParty">-</span></div></div>
+                        <div class="grid grid-cols-3 gap-2"><div class="text-slate-500">UANG SEJUMLAH</div><div class="col-span-2 font-bold italic bg-slate-100 px-3 py-2 rounded-lg" id="rcpWords">-</div></div>
+                        <div class="grid grid-cols-3 gap-2"><div class="text-slate-500">UNTUK KEPERLUAN</div><div class="col-span-2 font-bold">: <span id="rcpNote">-</span></div></div>
+                        <div class="grid grid-cols-3 gap-2"><div class="text-slate-500">KATEGORI</div><div class="col-span-2 font-bold">: <span id="rcpCategory">-</span></div></div>
+                    </div>
+                    <div class="pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-6 border-t border-slate-300">
+                        <div class="bg-slate-900 text-white px-5 py-3 rounded-xl">
+                            <div class="text-[10px] text-slate-300 font-bold">JUMLAH (RP)</div>
+                            <div id="rcpAmount" class="text-xl font-extrabold mt-0.5">RP 0</div>
+                        </div>
+                        <div class="text-center min-w-[160px]">
+                            <p class="text-xs font-bold text-slate-700 mb-14">PENERIMA</p>
+                            <div class="border-b border-slate-800 w-full"></div>
+                            <p id="rcpSignName" class="text-[11px] font-bold text-slate-600 mt-1">( .............................. )</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL REKAP -->
+    <div id="recapModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200 no-print">
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900">REKAP KEUANGAN PROYEK</h3>
+                    <p id="recapProjectLabel" class="text-[11px] font-bold text-slate-500">-</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="sendRecapToWA()" class="px-3 py-2 rounded-xl bg-green-600 text-white text-xs font-bold">KIRIM REKAP WA</button>
+                    <button type="button" onclick="printElement('recapPrintContent')" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">CETAK / PDF</button>
+                    <button type="button" onclick="closeRecapModal()" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">TUTUP</button>
+                </div>
+            </div>
+            <div id="recapPrintContent" class="p-6 overflow-y-auto space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[11px] font-bold text-emerald-700">DANA MASUK</div><div id="recapIncome" class="text-lg font-extrabold text-emerald-900 mt-1">RP 0</div></div>
+                    <div class="p-4 rounded-xl bg-rose-50 border border-rose-200"><div class="text-[11px] font-bold text-rose-700">KELUAR</div><div id="recapExpense" class="text-lg font-extrabold text-rose-900 mt-1">RP 0</div></div>
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[11px] font-bold text-slate-600">SALDO PROYEK</div><div id="recapBalance" class="text-lg font-extrabold text-slate-900 mt-1">RP 0</div></div>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-100 text-slate-700">
+                            <tr><th class="py-2 px-3">TANGGAL</th><th class="py-2 px-3">NO. KUITANSI</th><th class="py-2 px-3">KATEGORI</th><th class="py-2 px-3">KETERANGAN</th><th class="py-2 px-3 text-right">NOMINAL</th></tr>
+                        </thead>
+                        <tbody id="recapTxBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL WA BOT -->
+    <div id="waModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200">
+                <h3 class="text-sm font-extrabold text-slate-900">PENGATURAN WA BOT & WEBHOOK</h3>
+                <button type="button" onclick="closeWaModal()" class="px-3 py-1.5 rounded-xl bg-slate-200 text-xs font-bold">TUTUP</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">NOMOR WHATSAPP TUJUAN</label>
+                    <input type="text" id="waPhone" placeholder="6281234567890" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">URL WEBHOOK / API WA BOT (OPSIONAL)</label>
+                    <input type="text" id="waWebhookUrl" placeholder="https://api.fonnte.com/send atau n8n webhook" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none normal-case" style="text-transform:none">
+                </div>
+                <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="waAutoSend" class="rounded">
+                    <span>KIRIM OTOMATIS KE WEBHOOK SAAT SIMPAN TRANSAKSI</span>
+                </label>
+                <button type="button" onclick="saveWaConfig()" class="w-full py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-bold">SIMPAN PENGATURAN WA</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL GOOGLE SHEETS AUTO-SAVE -->
+    <div id="sheetsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200">
+                <h3 class="text-sm font-extrabold text-slate-900">PENYIMPANAN OTOMATIS GOOGLE SHEETS</h3>
+                <button type="button" onclick="closeSheetsModal()" class="px-3 py-1.5 rounded-xl bg-slate-200 text-xs font-bold">TUTUP</button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4">
+                <div id="sheetsStatusBox" class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                    STATUS: BELUM DIATUR
+                </div>
+                <div class="text-[11px] font-bold text-slate-500">
+                    ID PENERAPAN: <span id="sheetsDeploymentIdLabel" class="text-slate-800 normal-case" style="text-transform:none">-</span>
+                </div>
+                <div>
+                    <label for="sheetsWebAppUrl" class="block text-[11px] font-bold text-slate-600 mb-1">WEB APP URL GOOGLE APPS SCRIPT</label>
+                    <input type="url" id="sheetsWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none normal-case" style="text-transform:none">
+                </div>
+                <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="sheetsAutoSave" class="rounded">
+                    <span>SIMPAN OTOMATIS KE SPREADSHEET SAAT TRANSAKSI DISIMPAN</span>
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" onclick="testSheetsConnection()" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">
+                        UJI KONEKSI
+                    </button>
+                    <button type="button" onclick="saveSheetsConfig(true)" class="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">
+                        SIMPAN & KIRIM DATA
+                    </button>
+                    <button type="button" onclick="pullFromSheets()" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+                        TARIK DARI SHEETS
+                    </button>
+                    <button type="button" onclick="copySheetsScript()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
+                        SALIN SCRIPT
+                    </button>
+                </div>
+                <a id="sheetsOpenLink" href="https://docs.google.com/spreadsheets/d/1EaViv-jGSl2XG0z6nw6n9Pvd9lqMMPcaxsHr764uZXE/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer"
+                    class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2">
+                    <i data-lucide="external-link" class="w-4 h-4"></i>
+                    <span>BUKA SPREADSHEET (CV. JOIN FAKTA)</span>
+                </a>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1 normal-case" style="text-transform:none">
+                    <div class="font-bold text-slate-800">Langkah singkat (Kode.gs CV. JOIN FAKTA):</div>
+                    <div>1. Klik tombol <b>SALIN SCRIPT</b> di atas (bukan menyalin kode HTML <code>kas_proyek.html</code>).</div>
+                    <div>2. Buka tab <b>Apps Script &gt; Kode.gs</b>, gulir ke baris paling bawah, lalu tempel (<b>Ctrl+V</b>) &amp; Simpan.</div>
+                    <div>3. Klik <b>Terapkan &gt; Kelola deployment &gt; Edit (pensil) &gt; Versi baru</b> (Akses: <b>Siapa saja</b>).</div>
+                    <div>4. Kembali ke sini, klik <b>Uji Koneksi</b> lalu <b>Simpan &amp; Kirim Data</b>.</div>
+                    <div class="pt-1 font-bold text-slate-800">Format laporan WA masuk (via Bot/Webhook ke doPost):</div>
+                    <div><code>KELUAR | BON MATERIAL | 1500000 | 20 SAK | TOKO BESI | SEMEN OPC | MT</code></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PRATINJAU FOTO STRUK WA -->
+    <div id="receiptImageModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200">
+                <h3 class="text-sm font-extrabold text-slate-900">FOTO STRUK / BON DARI WA</h3>
+                <button type="button" onclick="closeReceiptImageModal()" class="px-3 py-1.5 rounded-xl bg-slate-200 text-xs font-bold">TUTUP</button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4 text-center">
+                <img id="receiptImagePreview" src="" alt="FOTO STRUK WA" class="max-h-[60vh] mx-auto rounded-xl border border-slate-200 object-contain" onerror="this.alt='GAMBAR TIDAK DAPAT DIMUAT (CEK IZIN DRIVE / LINK).'">
+                <a id="receiptImageLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">
+                    BUKA FILE ASLI DI GOOGLE DRIVE
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL RESET -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center space-y-4">
+            <h3 class="text-sm font-extrabold text-slate-900">HAPUS SEMUA TRANSAKSI?</h3>
+            <p class="text-xs text-slate-500">SEMUA DATA TRANSAKSI DI SEMUA PROYEK AKAN DIHAPUS.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="closeResetModal()" class="py-2.5 rounded-xl bg-slate-200 text-xs font-bold">BATAL</button>
+                <button type="button" onclick="confirmReset()" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">YA, HAPUS</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TAMBAH PROYEK -->
+    <div id="addProjectModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 bg-slate-50 border-b border-slate-200">
+                <h3 class="text-sm font-extrabold text-slate-900">TAMBAH PROYEK BARU</h3>
+                <button type="button" onclick="closeAddProjectModal()" class="px-3 py-1 rounded-lg bg-slate-200 text-[11px] font-bold">TUTUP</button>
+            </div>
+            <form id="addProjectForm" onsubmit="submitNewProject(event)" class="p-5 space-y-4">
+                <div>
+                    <label for="newProjectName" class="block text-[11px] font-bold text-slate-600 mb-1">NAMA PROYEK</label>
+                    <input type="text" id="newProjectName" required placeholder="CONTOH: RENOVASI KANTOR / JALAN DESA"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-amber-500">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="closeAddProjectModal()" class="py-2.5 rounded-xl bg-slate-200 text-xs font-bold">BATAL</button>
+                    <button type="submit" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">SIMPAN</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="printArea" class="hidden print:block p-6"></div>
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white bg-slate-900 no-print"></div>
+
+    <script>
+        const KEY_TX = 'kasproyek_tx_v1';
+        const KEY_PRJ = 'kasproyek_prj_v1';
+        const KEY_WA = 'kasproyek_wa_v1';
+        const KEY_SHEETS = 'kasproyek_sheets_v1';
+        const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1EaViv-jGSl2XG0z6nw6n9Pvd9lqMMPcaxsHr764uZXE/edit?gid=0#gid=0';
+        const DEFAULT_SPREADSHEET_ID = '1EaViv-jGSl2XG0z6nw6n9Pvd9lqMMPcaxsHr764uZXE';
+        const DEFAULT_DEPLOYMENT_ID = 'AKfycbwjd5PUD3ndBrf8UhCU4UY8wxsB_ty9sqlVuNuKPycvRsq8qsE_Zz-hZBtF7q62jUw';
+        const DEFAULT_WEB_APP_URL = `https://script.google.com/macros/s/${DEFAULT_DEPLOYMENT_ID}/exec`;
+        let projects = JSON.parse(localStorage.getItem(KEY_PRJ) || '["PROYEK UTAMA"]');
+        if (!Array.isArray(projects) || !projects.length) projects = ['PROYEK UTAMA'];
+        let activeProject = projects[0];
+        let allTransactions = JSON.parse(localStorage.getItem(KEY_TX) || '[]');
+        let waConfig = JSON.parse(localStorage.getItem(KEY_WA) || '{"phone":"","webhook":"","auto":false}');
+        let sheetsConfig = JSON.parse(localStorage.getItem(KEY_SHEETS) || JSON.stringify({
+            url: DEFAULT_WEB_APP_URL,
+            spreadsheetUrl: DEFAULT_SPREADSHEET_URL,
+            spreadsheetId: DEFAULT_SPREADSHEET_ID,
+            auto: true,
+            lastSync: ''
+        }));
+        if (!sheetsConfig.url) sheetsConfig.url = DEFAULT_WEB_APP_URL;
+        if (!sheetsConfig.spreadsheetUrl) sheetsConfig.spreadsheetUrl = DEFAULT_SPREADSHEET_URL;
+        if (!sheetsConfig.spreadsheetId) sheetsConfig.spreadsheetId = DEFAULT_SPREADSHEET_ID;
+
+        let activeReceiptId = null;
+        let activePeriod = 'all';
+        let activeTableType = 'all';
+        let isSubmittingTx = false;
+
+        function isDuplicateTx(candidate, windowMs = 60000) {
+            const now = Date.now();
+            const cAmt = Number(candidate.amount || 0);
+            const cDate = String(candidate.date || '').slice(0, 10);
+            const cType = String(candidate.type || 'expense');
+            const cCat = String(candidate.category || '').trim().toUpperCase();
+            const cParty = String(candidate.party || '-').trim().toUpperCase();
+            const cNote = String(candidate.note || '-').trim().toUpperCase();
+            const cCode = String(candidate.code || '').trim().toUpperCase();
+
+            return allTransactions.some(tx => {
+                if (candidate.id && tx.id === candidate.id) return true;
+                if (candidate.receiptNo && tx.receiptNo && tx.receiptNo === candidate.receiptNo) return true;
+                if (candidate.fingerprint && tx.fingerprint && tx.fingerprint === candidate.fingerprint) return true;
+
+                const sameCore =
+                    String(tx.date || '').slice(0, 10) === cDate &&
+                    String(tx.type || 'expense') === cType &&
+                    Number(tx.amount || 0) === cAmt &&
+                    String(tx.category || '').trim().toUpperCase() === cCat &&
+                    String(tx.party || '-').trim().toUpperCase() === cParty &&
+                    String(tx.note || '-').trim().toUpperCase() === cNote &&
+                    String(tx.code || '').trim().toUpperCase() === cCode;
+
+                if (!sameCore) return false;
+                if (!candidate._isManualSubmit) return true;
+
+                const txTs = Number(String(tx.id || '').replace(/^tx-/, ''));
+                if (!Number.isFinite(txTs) || txTs <= 0) return true;
+                return (now - txTs) <= windowMs;
+            });
+        }
+
+        function buildTxFingerprint(tx) {
+            return [
+                String(tx.project || activeProject).trim().toUpperCase(),
+                String(tx.date || '').slice(0, 10),
+                String(tx.type || 'expense').toLowerCase(),
+                Number(tx.amount || 0),
+                String(tx.category || '').trim().toUpperCase(),
+                String(tx.party || '-').trim().toUpperCase(),
+                String(tx.note || '-').trim().toUpperCase(),
+                String(tx.code || '').trim().toUpperCase()
+            ].join('|');
+        }
+
+        function saveLocal() {
+            localStorage.setItem(KEY_PRJ, JSON.stringify(projects));
+            localStorage.setItem(KEY_TX, JSON.stringify(allTransactions));
+        }
+
+        function formatRp(num) {
+            return 'RP ' + Number(num || 0).toLocaleString('en-US');
+        }
+
+        function formatAmountInput(input) {
+            if (!input) return;
+            const raw = String(input.value || '').replace(/[^0-9]/g, '');
+            input.value = raw ? Number(raw).toLocaleString('en-US') : '';
+        }
+
+        function calcAmountFromVolPrice() {
+            const vol = Number(document.getElementById('txVolume')?.value || 0);
+            const price = Number((document.getElementById('txUnitPrice')?.value || '').replace(/[^0-9]/g, ''));
+            if (vol > 0 && price > 0) {
+                const amtInput = document.getElementById('txAmount');
+                if (amtInput) amtInput.value = Math.round(vol * price).toLocaleString('en-US');
+            }
+        }
+
+        function isSafeUrl(url) {
+            try {
+                const parsed = new URL(String(url || '').trim());
+                return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function terbilang(n) {
+            n = Math.floor(Math.abs(Number(n) || 0));
+            const satuan = ['', 'SATU', 'DUA', 'TIGA', 'EMPAT', 'LIMA', 'ENAM', 'TUJUH', 'DELAPAN', 'SEMBILAN', 'SEPULUH', 'SEBELAS'];
+            if (n < 12) return satuan[n];
+            if (n < 20) return terbilang(n - 10) + ' BELAS';
+            if (n < 100) return terbilang(Math.floor(n / 10)) + ' PULUH ' + terbilang(n % 10);
+            if (n < 200) return 'SERATUS ' + terbilang(n - 100);
+            if (n < 1000) return terbilang(Math.floor(n / 100)) + ' RATUS ' + terbilang(n % 100);
+            if (n < 2000) return 'SERIBU ' + terbilang(n - 1000);
+            if (n < 1000000) return terbilang(Math.floor(n / 1000)) + ' RIBU ' + terbilang(n % 1000);
+            if (n < 1000000000) return terbilang(Math.floor(n / 1000000)) + ' JUTA ' + terbilang(n % 1000000);
+            if (n < 1000000000000) return terbilang(Math.floor(n / 1000000000)) + ' MILIAR ' + terbilang(n % 1000000000);
+            return terbilang(Math.floor(n / 1000000000000)) + ' TRILIUN ' + terbilang(n % 1000000000000);
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white no-print ${isError ? 'bg-rose-600' : 'bg-slate-900'}`;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function renderProjects() {
+            const select = document.getElementById('projectSelect');
+            if (!select) return;
+            if (!Array.isArray(projects) || projects.length === 0) projects = ['PROYEK UTAMA'];
+            if (!projects.includes(activeProject)) activeProject = projects[0];
+            select.innerHTML = projects.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+            select.value = activeProject;
+        }
+
+        function switchProject(name) {
+            const next = String(name || '').trim().toUpperCase();
+            if (!next) return;
+            if (!projects.includes(next)) projects.push(next);
+            activeProject = next;
+            saveLocal();
+            renderProjects();
+            refreshAll();
+            showToast(`PROYEK AKTIF: ${activeProject}`);
+        }
+
+        function addProject() {
+            const modal = document.getElementById('addProjectModal');
+            const input = document.getElementById('newProjectName');
+            if (!modal || !input) return;
+            input.value = '';
+            modal.classList.remove('hidden');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function closeAddProjectModal() {
+            document.getElementById('addProjectModal')?.classList.add('hidden');
+        }
+
+        function submitNewProject(e) {
+            if (e) e.preventDefault();
+            const input = document.getElementById('newProjectName');
+            const name = String(input?.value || '').trim().toUpperCase();
+            if (!name) return showToast('NAMA PROYEK TIDAK BOLEH KOSONG!', true);
+            if (!projects.includes(name)) {
+                projects.push(name);
+            }
+            activeProject = name;
+            saveLocal();
+            renderProjects();
+            refreshAll();
+            closeAddProjectModal();
+            showToast(`PROYEK "${name}" DITAMBAHKAN.`);
+        }
+
+        function setFormType(type) {
+            const hidden = document.getElementById('txType');
+            if (hidden) hidden.value = type;
+            const btnIn = document.getElementById('btnTypeIncome');
+            const btnOut = document.getElementById('btnTypeExpense');
+            if (!btnIn || !btnOut) return;
+            if (type === 'income') {
+                btnIn.className = 'py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-200';
+                btnOut.className = 'py-2 rounded-lg text-xs font-bold text-rose-700 hover:bg-white/70';
+            } else {
+                btnOut.className = 'py-2 rounded-lg text-xs font-bold bg-white text-rose-700 shadow-sm ring-1 ring-rose-200';
+                btnIn.className = 'py-2 rounded-lg text-xs font-bold text-emerald-700 hover:bg-white/70';
+            }
+        }
+
+        function setPeriodFilter(period) {
+            activePeriod = period;
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                btn.className = btn.dataset.period === period
+                    ? 'period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
+                    : 'period-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white';
+            });
+            refreshAll();
+        }
+
+        function setTableTypeFilter(type) {
+            activeTableType = type;
+            document.querySelectorAll('.type-btn').forEach(btn => {
+                btn.className = btn.dataset.type === type
+                    ? 'type-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-950 shadow-sm'
+                    : 'type-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-950';
+            });
+            renderTable();
+        }
+
+        function getFilteredTx() {
+            const today = new Date();
+            today.setHours(23, 59, 59, 999);
+            return allTransactions.filter(tx => {
+                if ((tx.project || 'PROYEK UTAMA') !== activeProject) return false;
+                if (activePeriod === 'all') return true;
+                const txDate = new Date((tx.date || '') + 'T00:00:00');
+                if (Number.isNaN(txDate.getTime())) return true;
+                if (activePeriod === 'thisMonth') {
+                    return txDate.getMonth() === today.getMonth() && txDate.getFullYear() === today.getFullYear();
+                }
+                const diffDays = (today - txDate) / (1000 * 60 * 60 * 24);
+                if (activePeriod === 'last30') return diffDays >= 0 && diffDays <= 30;
+                if (activePeriod === 'last7') return diffDays >= 0 && diffDays <= 7;
+                return true;
+            });
+        }
+
+        function updateKPIs(data) {
+            let income = 0, expense = 0, inCount = 0, outCount = 0;
+            data.forEach(tx => {
+                if (tx.type === 'income') { income += Number(tx.amount || 0); inCount++; }
+                else { expense += Number(tx.amount || 0); outCount++; }
+            });
+            const balance = income - expense;
+            document.getElementById('kpiBalance').textContent = formatRp(balance);
+            document.getElementById('kpiStatus').textContent = data.length === 0 ? 'BELUM ADA TRANSAKSI' : (balance >= 0 ? 'SURPLUS' : 'DEFISIT');
+            document.getElementById('kpiIncome').textContent = formatRp(income);
+            document.getElementById('kpiIncomeCount').textContent = `${inCount} TRANSAKSI`;
+            document.getElementById('kpiExpense').textContent = formatRp(expense);
+            document.getElementById('kpiExpenseCount').textContent = `${outCount} TRANSAKSI`;
+        }
+
+        function populateCategoryFilter() {
+            const select = document.getElementById('categoryFilter');
+            if (!select) return;
+            const current = select.value;
+            const projectTx = allTransactions.filter(tx => (tx.project || 'PROYEK UTAMA') === activeProject);
+            const cats = [...new Set(projectTx.map(tx => tx.category).filter(Boolean))].sort();
+            select.innerHTML = '<option value="all">SEMUA KATEGORI</option>' +
+                cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            if (cats.includes(current)) select.value = current;
+        }
+
+        function renderTable() {
+            const periodData = getFilteredTx();
+            const search = (document.getElementById('searchInput')?.value || '').trim().toUpperCase();
+            const catFilter = document.getElementById('categoryFilter')?.value || 'all';
+
+            const filtered = periodData.filter(tx => {
+                if (activeTableType !== 'all' && tx.type !== activeTableType) return false;
+                if (catFilter !== 'all' && tx.category !== catFilter) return false;
+                if (search) {
+                    const hay = `${tx.category} ${tx.note} ${tx.party} ${tx.receiptNo} ${tx.code || ''} ${tx.date}`.toUpperCase();
+                    if (!hay.includes(search)) return false;
+                }
+                return true;
+            }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+            const tbody = document.getElementById('txTableBody');
+            const tfoot = document.getElementById('txTableFoot');
+            const emptyState = document.getElementById('emptyTableState');
+            if (!tbody || !tfoot || !emptyState) return;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                tfoot.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            let totalIn = 0, totalOut = 0;
+            tbody.innerHTML = filtered.map(tx => {
+                const amt = Number(tx.amount || 0);
+                if (tx.type === 'income') totalIn += amt;
+                else totalOut += amt;
+                const safeLink = tx.receiptUrl && isSafeUrl(tx.receiptUrl)
+                    ? `<a href="${escapeHtml(tx.receiptUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline font-bold">LIHAT</a>`
+                    : `<span class="text-slate-300">-</span>`;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-3 whitespace-nowrap font-semibold text-slate-600">
+                            <div>${escapeHtml(tx.date || '-')}</div>
+                            <div class="text-[10px] text-slate-400">${escapeHtml(tx.receiptNo || '-')}</div>
+                            ${tx.code ? `<div class="text-[10px] font-bold text-amber-700">${escapeHtml(tx.code)}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(tx.category || '-')}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(tx.note || '-')}</div>
+                        </td>
+                        <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(tx.party || '-')}</td>
+                        <td class="py-3 px-3 text-right whitespace-nowrap font-extrabold text-slate-950">
+                            ${tx.type === 'income' ? '+' : '-'} ${formatRp(amt)}
+                        </td>
+                        <td class="py-3 px-3 text-center whitespace-nowrap text-[11px]">${safeLink}</td>
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="openReceiptModal('${escapeHtml(tx.id)}')" title="KUITANSI" class="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700">
+                                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteTransaction('${escapeHtml(tx.id)}')" title="HAPUS" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const net = totalIn - totalOut;
+            tfoot.innerHTML = `
+                <tr>
+                    <td colspan="3" class="py-3 px-3 text-right text-slate-600">TOTAL BERSIH (${filtered.length} DATA):</td>
+                    <td class="py-3 px-3 text-right ${net >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${formatRp(net)}</td>
+                    <td colspan="2"></td>
+                </tr>
+            `;
+            if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons();
+        }
+
+        function refreshAll() {
+            const periodData = getFilteredTx();
+            updateKPIs(periodData);
+            populateCategoryFilter();
+            renderTable();
+            if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons();
+        }
+
+        function deleteTransaction(id) {
+            const deletedTx = allTransactions.find(tx => tx.id === id);
+            allTransactions = allTransactions.filter(tx => tx.id !== id);
+            saveLocal();
+            refreshAll();
+            showToast('TRANSAKSI DIHAPUS.');
+            if (deletedTx && sheetsConfig.auto !== false && sheetsConfig.url) {
+                syncToSheets({ action: 'delete', id: deletedTx.id, tx: deletedTx });
+            }
+        }
+
+        function openReceiptModal(id) {
+            const tx = allTransactions.find(item => item.id === id);
+            if (!tx) return;
+            activeReceiptId = tx.id;
+            document.getElementById('rcpProject').textContent = `PROYEK: ${tx.project || activeProject}`;
+            document.getElementById('rcpNo').textContent = tx.receiptNo || '-';
+            document.getElementById('rcpDate').textContent = tx.date || '-';
+            document.getElementById('rcpParty').textContent = tx.party || '-';
+            document.getElementById('rcpWords').textContent = (terbilang(tx.amount).trim() + ' RUPIAH').toUpperCase();
+            document.getElementById('rcpNote').textContent = tx.note || '-';
+            document.getElementById('rcpCategory').textContent = tx.category || '-';
+            document.getElementById('rcpAmount').textContent = formatRp(tx.amount);
+            document.getElementById('rcpSignName').textContent = tx.party && tx.party !== '-' ? `( ${tx.party} )` : '( .............................. )';
+            document.getElementById('receiptModal').classList.remove('hidden');
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('receiptModal').classList.add('hidden');
+        }
+
+        function closeReceiptImageModal() { document.getElementById('receiptImageModal').classList.add('hidden'); }
+
+        function openRecapModal() {
+            const data = getFilteredTx();
+            document.getElementById('recapProjectLabel').textContent = `PROYEK: ${activeProject} | PERIODE: ${activePeriod.toUpperCase()}`;
+            let ti = 0, to = 0;
+            data.forEach(t => { if (t.type === 'income') ti += t.amount; else to += t.amount; });
+            document.getElementById('recapIncome').textContent = formatRp(ti);
+            document.getElementById('recapExpense').textContent = formatRp(to);
+            document.getElementById('recapBalance').textContent = formatRp(ti - to);
+            document.getElementById('recapTxBody').innerHTML = data.map(t => `<tr><td class="py-2 px-3">${escapeHtml(t.date)}</td><td class="py-2 px-3">${escapeHtml(t.receiptNo)}</td><td class="py-2 px-3">${escapeHtml(t.category)}</td><td class="py-2 px-3">${escapeHtml(t.note)}</td><td class="py-2 px-3 text-right font-bold text-slate-950">${t.type==='income'?'+':'-'} ${formatRp(t.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="py-3 text-center text-slate-400">BELUM ADA DATA</td></tr>';
+            document.getElementById('recapModal').classList.remove('hidden');
+        }
+        function closeRecapModal() { document.getElementById('recapModal').classList.add('hidden'); }
+        function openResetModal() { document.getElementById('resetModal').classList.remove('hidden'); }
+        function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+
+        function confirmReset() {
+            allTransactions = [];
+            saveLocal();
+            closeResetModal();
+            refreshAll();
+            showToast('SEMUA TRANSAKSI TELAH DIHAPUS.');
+        }
+
+        function exportToCSV() {
+            const data = getFilteredTx();
+            if (!data.length) return showToast('TIDAK ADA DATA UNTUK DIEKSPOR.', true);
+            const headers = ['TANGGAL', 'NO_KUITANSI', 'KODE', 'PROYEK', 'JENIS', 'KATEGORI', 'VOLUME', 'SATUAN', 'HARGA_SATUAN', 'NOMINAL', 'PIHAK_TERKAIT', 'KETERANGAN'];
+            const rows = data.map(tx => [
+                tx.date || '',
+                tx.receiptNo || '',
+                tx.code || '',
+                tx.project || activeProject,
+                tx.type === 'income' ? 'MASUK' : 'KELUAR',
+                tx.category || '',
+                tx.volume || 1,
+                tx.unit || 'LS',
+                tx.unitPrice || tx.amount || 0,
+                tx.amount || 0,
+                tx.party || '-',
+                tx.note || '-'
+            ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+            const csv = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `KASPROYEK_${activeProject.replace(/[^a-zA-Z0-9_-]/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast('FILE CSV BERHASIL DIUNDUH!');
+        }
+
+        function normalizeExcelDate(val) {
+            if (!val) return new Date().toISOString().slice(0, 10);
+            if (typeof val === 'number' && val > 20000) {
+                const utcDays = Math.floor(val - 25569);
+                const d = new Date(utcDays * 86400 * 1000);
+                if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+            }
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+            const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+            if (m) {
+                const y = m[3].length === 2 ? '20' + m[3] : m[3];
+                return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+            }
+            const parsed = new Date(s);
+            return Number.isNaN(parsed.getTime()) ? new Date().toISOString().slice(0, 10) : parsed.toISOString().slice(0, 10);
+        }
+
+        function parseExcelNumber(val) {
+            if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+            const cleaned = String(val || '').replace(/[^0-9,.-]/g, '').replace(/\./g, '').replace(',', '.');
+            const num = Number(cleaned);
+            return Number.isFinite(num) ? num : 0;
+        }
+
+        function pickCol(obj, keys) {
+            const entries = Object.entries(obj);
+            for (const key of keys) {
+                const found = entries.find(([k]) => k.trim().toUpperCase().includes(key));
+                if (found && found[1] !== '' && found[1] != null) return found[1];
+            }
+            return '';
+        }
+
+        function handleImportExcel(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            if (typeof XLSX === 'undefined') {
+                return showToast('LIBRARY EXCEL BELUM SIAP, COBA REFRESH HALAMAN.', true);
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    let added = 0;
+
+                    wb.SheetNames.forEach(sheetName => {
+                        const sheet = wb.Sheets[sheetName];
+                        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+                        if (!matrix.length) return;
+
+                        // Cari otomatis baris header (misal baris 1, 2, 3, atau 9)
+                        let headerRowIdx = -1;
+                        let bestScore = 0;
+                        const headerKeywords = ['TANGGAL', 'TGL', 'DATE', 'URAIAN', 'KETERANGAN', 'RINCIAN', 'DESKRIPSI', 'ITEM', 'KATEGORI', 'PEMASUKAN', 'PENGELUARAN', 'MASUK', 'KELUAR', 'DEBET', 'DEBIT', 'KREDIT', 'NOMINAL', 'JUMLAH', 'TOTAL', 'HARGA'];
+
+                        for (let r = 0; r < Math.min(matrix.length, 30); r++) {
+                            const rowArr = matrix[r] || [];
+                            let score = 0;
+                            rowArr.forEach(cell => {
+                                const txt = String(cell || '').trim().toUpperCase();
+                                if (txt && headerKeywords.some(k => txt.includes(k))) score++;
+                            });
+                            if (score > bestScore && score >= 2) {
+                                bestScore = score;
+                                headerRowIdx = r;
+                            }
+                        }
+
+                        if (headerRowIdx === -1) headerRowIdx = 0;
+                        const headers = (matrix[headerRowIdx] || []).map((h, i) => String(h || `COL_${i}`).trim());
+                        const rows = [];
+                        for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+                            const arr = matrix[r];
+                            if (!arr || !arr.some(v => String(v ?? '').trim() !== '')) continue;
+                            const obj = {};
+                            headers.forEach((h, i) => { obj[h] = arr[i] ?? ''; });
+                            rows.push(obj);
+                        }
+
+                        rows.forEach((row, idx) => {
+                            const incomeVal = parseExcelNumber(pickCol(row, ['PEMASUKAN', 'DANA MASUK', 'MASUK', 'DEBET', 'DEBIT']));
+                            const expenseVal = parseExcelNumber(pickCol(row, ['PENGELUARAN', 'KELUAR', 'KREDIT', 'BIAYA']));
+                            const nominalVal = parseExcelNumber(pickCol(row, ['NOMINAL', 'JUMLAH', 'TOTAL', 'HARGA']));
+
+                            let type = 'expense';
+                            let amount = 0;
+                            if (incomeVal > 0) { type = 'income'; amount = incomeVal; }
+                            else if (expenseVal > 0) { type = 'expense'; amount = expenseVal; }
+                            else if (nominalVal > 0) {
+                                const jenisRaw = String(pickCol(row, ['JENIS', 'TIPE', 'TYPE'])).toUpperCase();
+                                type = (jenisRaw.includes('MASUK') || jenisRaw.includes('IN') || jenisRaw.includes('DEBET')) ? 'income' : 'expense';
+                                amount = nominalVal;
+                            }
+                            if (!amount) return;
+
+                            const date = normalizeExcelDate(pickCol(row, ['TANGGAL', 'TGL', 'DATE']));
+                            const category = String(pickCol(row, ['KATEGORI', 'CATEGORY']) || 'LAINNYA').trim().toUpperCase();
+                            const note = String(pickCol(row, ['URAIAN', 'KETERANGAN', 'RINCIAN', 'DESKRIPSI', 'ITEM', 'NOTE', 'NAMA']) || '-').trim().toUpperCase();
+                            const party = String(pickCol(row, ['PENERIMA', 'REKANAN', 'TOKO', 'KLIEN', 'PIHAK', 'SUPPLIER']) || '-').trim().toUpperCase();
+                            const code = String(pickCol(row, ['KODE', 'CODE']) || '').trim().toUpperCase();
+                            const receiptNo = String(pickCol(row, ['KUITANSI', 'RECEIPT', 'NO. BON', 'NO BON', 'STRUK', 'BUKTI']) || `IMP-${date.replace(/-/g, '')}-${idx + 1}`).trim();
+                            const volume = parseExcelNumber(pickCol(row, ['VOLUME', 'VOL', 'QTY'])) || 1;
+                            const unit = String(pickCol(row, ['SATUAN', 'UNIT']) || 'LS').trim().toUpperCase();
+                            const unitPrice = parseExcelNumber(pickCol(row, ['HARGA SAT', 'UNIT PRICE'])) || Math.round(amount / volume);
+
+                            const candidate = {
+                                id: `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+                                receiptNo,
+                                code,
+                                project: activeProject,
+                                type,
+                                amount,
+                                volume,
+                                unit,
+                                unitPrice,
+                                category,
+                                date,
+                                party,
+                                note
+                            };
+                            candidate.fingerprint = buildTxFingerprint(candidate);
+                            if (!isDuplicateTx(candidate)) {
+                                allTransactions.push(candidate);
+                                added++;
+                            }
+                        });
+                    });
+
+                    saveLocal();
+                    refreshAll();
+                    if (added > 0) {
+                        showToast(`BERHASIL IMPOR & REKAP ${added} TRANSAKSI DARI ${file.name.toUpperCase()}!`);
+                    } else {
+                        showToast('TIDAK ADA DATA BARU YANG DIIMPOR (CEK FORMAT KOLOM EXCEL).', true);
+                    }
+                } catch (err) {
+                    showToast('GAGAL MEMBACA FILE EXCEL: ' + err.message, true);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function setSheetsStatus(msg, isError = false) {
+            const box = document.getElementById('sheetsStatusBox');
+            if (!box) return;
+            box.textContent = `STATUS: ${msg}`;
+            box.className = isError
+                ? 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700'
+                : 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700';
+        }
+
+        function openSheetsModal() {
+            const modal = document.getElementById('sheetsModal');
+            if (!modal) return;
+            const urlInput = document.getElementById('sheetsWebAppUrl');
+            const autoCheck = document.getElementById('sheetsAutoSave');
+            const idLabel = document.getElementById('sheetsDeploymentIdLabel');
+            const openLink = document.getElementById('sheetsOpenLink');
+            if (urlInput) urlInput.value = sheetsConfig.url || DEFAULT_WEB_APP_URL;
+            if (autoCheck) autoCheck.checked = sheetsConfig.auto !== false;
+            const match = String(sheetsConfig.url || DEFAULT_WEB_APP_URL).match(/\/s\/([^/]+)\//);
+            if (idLabel) idLabel.textContent = match ? match[1] : DEFAULT_DEPLOYMENT_ID;
+            if (openLink) openLink.href = sheetsConfig.spreadsheetUrl || DEFAULT_SPREADSHEET_URL;
+            setSheetsStatus(sheetsConfig.lastSync ? `TERAKHIR SINKRON: ${sheetsConfig.lastSync}` : (sheetsConfig.url ? 'SIAP DIGUNAKAN' : 'BELUM DIATUR'));
+            modal.classList.remove('hidden');
+            if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons();
+        }
+
+        function closeSheetsModal() {
+            document.getElementById('sheetsModal')?.classList.add('hidden');
+        }
+
+        async function syncToSheets(payload) {
+            const url = (sheetsConfig.url || DEFAULT_WEB_APP_URL).trim();
+            if (!isSafeUrl(url)) {
+                setSheetsStatus('URL WEB APP TIDAK VALID', true);
+                return false;
+            }
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        ...payload,
+                        spreadsheetId: sheetsConfig.spreadsheetId || DEFAULT_SPREADSHEET_ID
+                    })
+                });
+                sheetsConfig.lastSync = new Date().toLocaleString('id-ID');
+                localStorage.setItem(KEY_SHEETS, JSON.stringify(sheetsConfig));
+                setSheetsStatus(`TERKIRIM (${sheetsConfig.lastSync})`);
+                return true;
+            } catch (err) {
+                setSheetsStatus(`GAGAL KIRIM: ${err.message}`, true);
+                return false;
+            }
+        }
+
+        function openWaModal() {
+            const modal = document.getElementById('waModal');
+            if (!modal) return;
+            const phoneEl = document.getElementById('waPhone');
+            const hookEl = document.getElementById('waWebhookUrl');
+            const autoEl = document.getElementById('waAutoSend');
+            if (phoneEl) phoneEl.value = waConfig.phone || '';
+            if (hookEl) hookEl.value = waConfig.webhook || '';
+            if (autoEl) autoEl.checked = Boolean(waConfig.auto);
+            modal.classList.remove('hidden');
+        }
+
+        function closeWaModal() {
+            document.getElementById('waModal')?.classList.add('hidden');
+        }
+
+        function saveWaConfig() {
+            waConfig = {
+                phone: (document.getElementById('waPhone')?.value || '').replace(/[^0-9]/g, ''),
+                webhook: (document.getElementById('waWebhookUrl')?.value || '').trim(),
+                auto: Boolean(document.getElementById('waAutoSend')?.checked)
+            };
+            localStorage.setItem(KEY_WA, JSON.stringify(waConfig));
+            closeWaModal();
+            showToast('PENGATURAN WA TERSIMPAN.');
+        }
+
+        async function sendWebhookWA(tx) {
+            if (!waConfig.webhook || !isSafeUrl(waConfig.webhook)) return;
+            const message = [
+                `*KASPROYEK - ${tx.project || activeProject}*`,
+                `NO: ${tx.receiptNo}`,
+                `TANGGAL: ${tx.date}`,
+                `JENIS: ${tx.type === 'income' ? 'DANA MASUK' : 'PENGELUARAN'}`,
+                `KATEGORI: ${tx.category}`,
+                `NOMINAL: ${formatRp(tx.amount)}`,
+                `PIHAK: ${tx.party}`,
+                `KET: ${tx.note}`
+            ].join('\n');
+            try {
+                await fetch(waConfig.webhook, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ target: waConfig.phone, message, tx })
+                });
+            } catch (e) {}
+        }
+
+        function sendReceiptToWA() {
+            const tx = allTransactions.find(item => item.id === activeReceiptId);
+            if (!tx) return showToast('KUITANSI TIDAK DITEMUKAN.', true);
+            const text = [
+                `*KUITANSI PROYEK - ${tx.project || activeProject}*`,
+                `NO: ${tx.receiptNo || '-'}`,
+                `TANGGAL: ${tx.date || '-'}`,
+                `JENIS: ${tx.type === 'income' ? 'DANA MASUK' : 'PENGELUARAN'}`,
+                `KATEGORI: ${tx.category || '-'}`,
+                `PIHAK: ${tx.party || '-'}`,
+                `KETERANGAN: ${tx.note || '-'}`,
+                `JUMLAH: ${formatRp(tx.amount)}`
+            ].join('\n');
+            const phone = String(waConfig.phone || '').replace(/[^0-9]/g, '');
+            const url = phone
+                ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+                : `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        function sendRecapToWA() {
+            const data = getFilteredTx();
+            let ti = 0, to = 0;
+            data.forEach(t => { if (t.type === 'income') ti += Number(t.amount || 0); else to += Number(t.amount || 0); });
+            const text = [
+                `*REKAP KEUANGAN PROYEK*`,
+                `PROYEK: ${activeProject}`,
+                `PERIODE: ${activePeriod.toUpperCase()}`,
+                `DANA MASUK: ${formatRp(ti)}`,
+                `PENGELUARAN: ${formatRp(to)}`,
+                `SALDO: ${formatRp(ti - to)}`,
+                `TOTAL TRANSAKSI: ${data.length}`
+            ].join('\n');
+            const phone = String(waConfig.phone || '').replace(/[^0-9]/g, '');
+            const url = phone
+                ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+                : `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        async function printElement(elementId) {
+            const el = document.getElementById(elementId);
+            if (!el) return showToast('AREA CETAK TIDAK DITEMUKAN.', true);
+
+            const isReceipt = elementId === 'receiptPrintContent';
+            const filename = `${isReceipt ? 'KUITANSI' : 'REKAP'}_${activeProject.replace(/[^a-zA-Z0-9_-]/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+
+            if (typeof html2pdf !== 'undefined') {
+                showToast('MEMBUAT PDF...');
+                try {
+                    const worker = html2pdf().set({
+                        margin: 10,
+                        filename,
+                        image: { type: 'jpeg', quality: 0.98 },
+                        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: isReceipt ? 'portrait' : 'landscape' }
+                    }).from(el);
+
+                    const pdfBlob = await worker.outputPdf('blob');
+                    const blobUrl = URL.createObjectURL(pdfBlob);
+                    const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+
+                    if (!win) {
+                        const a = document.createElement('a');
+                        a.href = blobUrl;
+                        a.download = filename;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        showToast('PDF BERHASIL DIUNDUH!');
+                    } else {
+                        showToast('PDF DIBUKA DI TAB BARU.');
+                    }
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                    return;
+                } catch (err) {
+                    showToast('MEMBUKA MODE CETAK BROWSER...', true);
+                }
+            }
+
+            const printArea = document.getElementById('printArea');
+            if (printArea) {
+                printArea.innerHTML = el.innerHTML;
+                window.print();
+            }
+        }
+
+        async function pullFromSheets() {
+            const url = (document.getElementById('sheetsWebAppUrl')?.value || sheetsConfig.url || DEFAULT_WEB_APP_URL).trim();
+            if (!isSafeUrl(url)) {
+                setSheetsStatus('URL WEB APP TIDAK VALID', true);
+                return showToast('URL WEB APP TIDAK VALID!', true);
+            }
+            sheetsConfig.url = url;
+            localStorage.setItem(KEY_SHEETS, JSON.stringify(sheetsConfig));
+            setSheetsStatus('MENARIK DATA DARI GOOGLE SHEETS...');
+            try {
+                const res = await fetch(url, { method: 'GET' });
+                const data = await res.json();
+                const incoming = Array.isArray(data.rows) ? data.rows : [];
+                let added = 0;
+
+                incoming.forEach((row, idx) => {
+                    const amount = Number(row.amount || 0);
+                    if (!amount) return;
+                    const receiptNo = String(row.receiptNo || '').trim();
+                    const date = String(row.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+                    const note = String(row.note || '-').toUpperCase();
+                    const projectName = String(row.project || activeProject || 'PROYEK UTAMA').toUpperCase();
+                    const candidate = {
+                        id: String(row.id || `SH-${date}-${idx}-${amount}`),
+                        receiptNo: receiptNo || `SH-${idx + 1}`,
+                        code: String(row.code || '').toUpperCase(),
+                        project: projectName,
+                        type: row.type === 'income' ? 'income' : 'expense',
+                        amount,
+                        volume: Number(row.volume || 1) || 1,
+                        unit: String(row.unit || 'LS').toUpperCase(),
+                        unitPrice: Number(row.unitPrice || amount) || amount,
+                        category: String(row.category || 'LAINNYA').toUpperCase(),
+                        date,
+                        party: String(row.party || '-').toUpperCase(),
+                        note
+                    };
+                    candidate.fingerprint = buildTxFingerprint(candidate);
+                    if (!isDuplicateTx(candidate)) {
+                        if (!projects.includes(projectName)) projects.push(projectName);
+                        allTransactions.push(candidate);
+                        added++;
+                    }
+                });
+
+                saveLocal();
+                renderProjects();
+                refreshAll();
+                sheetsConfig.lastSync = new Date().toLocaleString('id-ID');
+                localStorage.setItem(KEY_SHEETS, JSON.stringify(sheetsConfig));
+                setSheetsStatus(`TARIK SELESAI (+${added} DATA BARU)`);
+                showToast(added > 0 ? `BERHASIL MENARIK ${added} TRANSAKSI BARU!` : 'DATA SUDAH PALING BARU.');
+            } catch (err) {
+                setSheetsStatus(`GAGAL TARIK DATA: ${err.message}`, true);
+                showToast('GAGAL MENARIK DATA DARI SHEETS.', true);
+            }
+        }
+
+        async function testSheetsConnection() {
+            const inputUrl = (document.getElementById('sheetsWebAppUrl')?.value || sheetsConfig.url || DEFAULT_WEB_APP_URL).trim();
+            if (!isSafeUrl(inputUrl)) {
+                setSheetsStatus('URL WEB APP TIDAK VALID', true);
+                return showToast('URL WEB APP TIDAK VALID!', true);
+            }
+            sheetsConfig.url = inputUrl;
+            localStorage.setItem(KEY_SHEETS, JSON.stringify(sheetsConfig));
+            setSheetsStatus('MENGUJI KONEKSI KE APPS SCRIPT...');
+            try {
+                const res = await fetch(inputUrl, { method: 'GET' });
+                const text = await res.text();
+                setSheetsStatus(`TERHUBUNG (RESPON: ${text.slice(0, 60) || 'OK'})`);
+                showToast('KONEKSI WEB APP BERHASIL DIUJI!');
+            } catch (e) {
+                const sent = await syncToSheets({ action: 'ping', transactions: [] });
+                if (sent) {
+                    showToast('PING TERKIRIM (CEK TAB LOG / SPREADSHEET).');
+                } else {
+                    showToast('GAGAL MENGHUBUNGI WEB APP.', true);
+                }
+            }
+        }
+
+        async function saveSheetsConfig(sendAll = false) {
+            const url = document.getElementById('sheetsWebAppUrl').value.trim();
+            const auto = document.getElementById('sheetsAutoSave').checked;
+            if (url && !isSafeUrl(url)) {
+                setSheetsStatus('URL HARUS DIAWALI HTTPS://', true);
+                return showToast('URL APPS SCRIPT TIDAK VALID!', true);
+            }
+            sheetsConfig = {
+                url: url || DEFAULT_WEB_APP_URL,
+                spreadsheetUrl: sheetsConfig.spreadsheetUrl || DEFAULT_SPREADSHEET_URL,
+                spreadsheetId: sheetsConfig.spreadsheetId || DEFAULT_SPREADSHEET_ID,
+                auto,
+                lastSync: sheetsConfig.lastSync || ''
+            };
+            localStorage.setItem(KEY_SHEETS, JSON.stringify(sheetsConfig));
+            if (sendAll && url) {
+                await syncToSheets({ action: 'sync_all', transactions: allTransactions });
+                showToast('PENGATURAN DISIMPAN & SEMUA DATA DIKIRIM KE SHEETS!');
+            } else {
+                setSheetsStatus(url ? 'PENGATURAN TERSIMPAN' : 'BELUM DIATUR');
+                showToast('PENGATURAN GOOGLE SHEETS TERSIMPAN.');
+            }
+        }
+
+        async function copySheetsScript() {
+            const code = getSheetsAppsScriptCode();
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(code);
+                    showToast('KODE APPS SCRIPT DISALIN!');
+                    return;
+                }
+                throw new Error('Clipboard API tidak tersedia');
+            } catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = code;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('KODE APPS SCRIPT DISALIN!');
+                } catch (err) {
+                    showToast('GAGAL MENYALIN OTOMATIS, CEK KONSOL.', true);
+                } finally {
+                    document.body.removeChild(ta);
+                }
+            }
+        }
+
+        function getSheetsAppsScriptCode() {
+            const sheetId = sheetsConfig.spreadsheetId || DEFAULT_SPREADSHEET_ID;
+            return [
+                "const COMPANY_NAME = 'CV. JOIN FAKTA';",
+                "const COMPANY_SUB = 'JASA KONSTRUKSI - PERALATAN - PENGADAAN BARANG & JASA';",
+                "const COMPANY_LOC = 'Aceh Tamiang, Provinsi Aceh';",
+                "const LEADER_NAME = 'Hendra Saputra';",
+                `const KASPROYEK_SPREADSHEET_ID = '${sheetId}';`,
+                "",
+                "function getTargetSpreadsheet_(spreadsheetId) {",
+                "  const id = String(spreadsheetId || KASPROYEK_SPREADSHEET_ID || '').trim();",
+                "  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();",
+                "}",
+                "",
+                "function ensurePembukuanSheet_(ss) {",
+                "  const book = ss || getTargetSpreadsheet_();",
+                "  let sh = book.getSheetByName('Pembukuan') || book.getSheets()[0];",
+                "  sh.setName('Pembukuan');",
+                "  if (sh.getLastRow() < 9) {",
+                "    sh.clear();",
+                "    sh.getRange('A1:N1').merge().setValue('PEMBUKUAN KAS PROYEK - ' + COMPANY_NAME)",
+                "      .setBackground('#1e3a8a').setFontColor('#ffffff').setFontWeight('bold').setFontSize(13).setHorizontalAlignment('center');",
+                "    sh.getRange('A2:N2').merge().setValue(COMPANY_LOC + ' | Penanggung Jawab: ' + LEADER_NAME + ' (Direktur)')",
+                "      .setBackground('#eff6ff').setFontColor('#1e293b').setFontStyle('italic').setFontSize(9).setHorizontalAlignment('center');",
+                "    sh.getRange('A4:C4').merge().setValue('TOTAL PEMASUKAN');",
+                "    sh.getRange('D4:F4').merge().setValue('TOTAL PENGELUARAN');",
+                "    sh.getRange('G4:J4').merge().setValue('SISA SALDO KAS');",
+                "    sh.getRange('K4:N4').merge().setValue('TOTAL TRANSAKSI');",
+                "    sh.getRange('A4:N4').setBackground('#e2e8f0').setFontWeight('bold').setFontSize(9).setHorizontalAlignment('center');",
+                "    sh.getRange('A5:C5').merge().setFormula('=SUM(I10:I500)');",
+                "    sh.getRange('D5:F5').merge().setFormula('=SUM(J10:J500)');",
+                "    sh.getRange('G5:J5').merge().setFormula('=A5-D5');",
+                "    sh.getRange('K5:N5').merge().setFormula('=COUNTA(B10:B500)');",
+                "    sh.getRange('A5:J5').setNumberFormat('\"Rp\"#,##0');",
+                "    sh.getRange('A5:N5').setBackground('#f8fafc').setFontWeight('bold').setFontSize(12).setHorizontalAlignment('center');",
+                "    sh.getRange('A8:N8').merge().setValue('CATATAN TRANSAKSI KAS PROYEK')",
+                "      .setBackground('#dbeafe').setFontColor('#1e3a8a').setFontWeight('bold').setFontSize(10);",
+                "    const headers = ['No.', 'Tanggal', 'Jenis', 'Kategori', 'Uraian Transaksi', 'Volume', 'Satuan', 'Harga Satuan (Rp)', 'Pemasukan (Rp)', 'Pengeluaran (Rp)', 'Saldo (Rp)', 'No. Kuitansi', 'Penerima / Rekanan', 'Keterangan'];",
+                "    sh.getRange('A9:N9').setValues([headers]).setBackground('#1e3a8a').setFontColor('#ffffff').setFontWeight('bold').setFontSize(9).setHorizontalAlignment('center');",
+                "    sh.setFrozenRows(9);",
+                "  }",
+                "  return sh;",
+                "}",
+                "",
+                "function parseWaReportText_(text) {",
+                "  const parts = String(text || '').split('|').map(s => s.trim());",
+                "  if (parts.length < 3) return null;",
+                "  const jenisRaw = parts[0].toUpperCase();",
+                "  const type = (jenisRaw.includes('MASUK') || jenisRaw.includes('IN')) ? 'income' : 'expense';",
+                "  const category = (parts[1] || 'LAINNYA').toUpperCase();",
+                "  const amount = Number(String(parts[2] || '0').replace(/[^0-9]/g, '')) || 0;",
+                "  if (!amount) return null;",
+                "  const volMatch = String(parts[3] || '1 LS').match(/([0-9]+(?:\\.[0-9]+)?)\\s*(.*)/);",
+                "  const volume = volMatch ? (Number(volMatch[1]) || 1) : 1;",
+                "  const unit = (volMatch && volMatch[2] ? volMatch[2] : 'LS').toUpperCase();",
+                "  const party = (parts[4] || '-').toUpperCase();",
+                "  const note = (parts[5] || '-').toUpperCase();",
+                "  const code = (parts[6] || '').toUpperCase();",
+                "  const date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');",
+                "  return { id: 'WA-' + Date.now(), receiptNo: 'WA-' + String(Date.now()).slice(-6), date, type, category, amount, volume, unit, party, note, code, project: 'PROYEK UTAMA' };",
+                "}",
+                "",
+                "function doGet(e) {",
+                "  const ss = getTargetSpreadsheet_(e && e.parameter && e.parameter.spreadsheetId);",
+                "  const sh = ensurePembukuanSheet_(ss);",
+                "  const lastRow = sh.getLastRow();",
+                "  const rows = [];",
+                "  if (lastRow >= 10) {",
+                "    const data = sh.getRange('A10:N' + lastRow).getValues();",
+                "    data.forEach((r, idx) => {",
+                "      if (!r[1] && !r[11]) return;",
+                "      const inc = Number(r[8] || 0);",
+                "      const exp = Number(r[9] || 0);",
+                "      const type = inc > 0 ? 'income' : 'expense';",
+                "      const amount = inc > 0 ? inc : exp;",
+                "      rows.push({",
+                "        id: 'SH-' + (idx + 1) + '-' + String(r[11] || idx),",
+                "        receiptNo: String(r[11] || ''),",
+                "        code: String(r[13] || '').trim(),",
+                "        project: 'PROYEK UTAMA',",
+                "        type,",
+                "        amount,",
+                "        volume: Number(r[5] || 1),",
+                "        unit: String(r[6] || 'LS'),",
+                "        unitPrice: Number(r[7] || amount),",
+                "        category: String(r[3] || 'LAINNYA'),",
+                "        date: String(r[1] || '').slice(0, 10),",
+                "        party: String(r[12] || '-'),",
+                "        note: String(r[4] || '-')",
+                "      });",
+                "    });",
+                "  }",
+                "  return ContentService.createTextOutput(JSON.stringify({ ok: true, rows, receipts: rows })).setMimeType(ContentService.MimeType.JSON);",
+                "}",
+                "",
+                "function doPost(e) {",
+                "  const lock = LockService.getScriptLock();",
+                "  lock.tryLock(10000);",
+                "  try {",
+                "    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';",
+                "    const body = JSON.parse(raw);",
+                "    if (body.action === 'ping') {",
+                "      return ContentService.createTextOutput('PONG').setMimeType(ContentService.MimeType.TEXT);",
+                "    }",
+                "    const ss = getTargetSpreadsheet_(body.spreadsheetId);",
+                "    const sh = ensurePembukuanSheet_(ss);",
+                "    if (body.action === 'delete' && body.id) {",
+                "      const lastRow = sh.getLastRow();",
+                "      if (lastRow >= 10) {",
+                "        const ids = sh.getRange(10, 12, lastRow - 9, 1).getValues();",
+                "        const rNo = body.tx && body.tx.receiptNo ? String(body.tx.receiptNo) : '';",
+                "        for (let i = ids.length - 1; i >= 0; i--) {",
+                "          if (rNo && String(ids[i][0]) === rNo) sh.deleteRow(i + 10);",
+                "        }",
+                "      }",
+                "      return ContentService.createTextOutput('DELETED').setMimeType(ContentService.MimeType.TEXT);",
+                "    }",
+                "    let list = Array.isArray(body.transactions) ? body.transactions : (body.tx ? [body.tx] : []);",
+                "    if (!list.length && body.waText) {",
+                "      const parsed = parseWaReportText_(body.waText);",
+                "      if (parsed) list = [parsed];",
+                "    }",
+                "    if (!list.length) return ContentService.createTextOutput('NO_DATA').setMimeType(ContentService.MimeType.TEXT);",
+                "    const lastRow = sh.getLastRow();",
+                "    const existingKeys = new Set();",
+                "    if (lastRow >= 10) {",
+                "      const prev = sh.getRange(10, 2, lastRow - 9, 13).getValues();",
+                "      prev.forEach(r => {",
+                "        const key = [String(r[0]).slice(0,10), String(r[2]).toUpperCase(), String(r[3]).toUpperCase(), Number(r[7]||0), Number(r[8]||0), String(r[10]).trim()].join('|');",
+                "        existingKeys.add(key);",
+                "      });",
+                "    }",
+                "    list.forEach(tx => {",
+                "      const isIncome = tx.type === 'income';",
+                "      const amt = Number(tx.amount || 0);",
+                "      const vol = Number(tx.volume || 1) || 1;",
+                "      const unitPrice = Number(tx.unitPrice || (vol ? Math.round(amt / vol) : amt)) || 0;",
+                "      const key = [String(tx.date||'').slice(0,10), String(tx.category||'').toUpperCase(), String(tx.note||'').toUpperCase(), isIncome?amt:0, !isIncome?amt:0, String(tx.receiptNo||'').trim()].join('|');",
+                "      if (existingKeys.has(key)) return;",
+                "      existingKeys.add(key);",
+                "      const nextRow = Math.max(10, sh.getLastRow() + 1);",
+                "      const prevSaldo = nextRow > 10 ? Number(sh.getRange(nextRow - 1, 11).getValue() || 0) : 0;",
+                "      const newSaldo = prevSaldo + (isIncome ? amt : -amt);",
+                "      sh.getRange(nextRow, 1, 1, 14).setValues([[",
+                "        nextRow - 9,",
+                "        tx.date || '',",
+                "        isIncome ? 'Pemasukan' : 'Pengeluaran',",
+                "        tx.category || '',",
+                "        tx.note || '',",
+                "        vol,",
+                "        tx.unit || 'LS',",
+                "        unitPrice,",
+                "        isIncome ? amt : 0,",
+                "        isIncome ? 0 : amt,",
+                "        newSaldo,",
+                "        tx.receiptNo || '',",
+                "        tx.party || '-',",
+                "        tx.code || '-'",
+                "      ]]);",
+                "      sh.getRange('H' + nextRow + ':K' + nextRow).setNumberFormat('#,##0');",
+                "    });",
+                "    return ContentService.createTextOutput('OK').setMimeType(ContentService.MimeType.JSON);",
+                "  } catch (err) {",
+                "    return ContentService.createTextOutput('ERROR: ' + err.message).setMimeType(ContentService.MimeType.TEXT);",
+                "  } finally {",
+                "    lock.releaseLock();",
+                "  }",
+                "}"
+            ].join("\n");
+        }
+
+        document.getElementById('txForm')?.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            if (isSubmittingTx) return;
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const amount = Number(document.getElementById('txAmount').value.replace(/[^0-9]/g, ''));
+            if (!amount) return showToast('NOMINAL HARUS LEBIH DARI 0!', true);
+            const date = document.getElementById('txDate').value;
+            const volume = Number(document.getElementById('txVolume')?.value || 1) || 1;
+            const unit = (document.getElementById('txUnit')?.value || 'LS').trim().toUpperCase();
+            const unitPrice = Number((document.getElementById('txUnitPrice')?.value || '').replace(/[^0-9]/g, '')) || Math.round(amount / volume);
+            const tx = {
+                id: 'tx-' + Date.now(),
+                receiptNo: 'KWT-' + date.replace(/-/g,'') + '-' + String(Date.now()).slice(-3),
+                code: document.getElementById('txCode').value.trim().toUpperCase() || '',
+                project: activeProject,
+                type: document.getElementById('txType').value,
+                amount,
+                volume,
+                unit,
+                unitPrice,
+                category: document.getElementById('txCategory').value,
+                date,
+                party: document.getElementById('txParty').value.trim().toUpperCase() || '-',
+                note: document.getElementById('txNote').value.trim().toUpperCase() || '-'
+            };
+            tx.fingerprint = buildTxFingerprint(tx);
+            if (isDuplicateTx({ ...tx, _isManualSubmit: true })) {
+                return showToast('TRANSAKSI IDENTIK BARU SAJA DISIMPAN (CEGAH DOBEL)!', true);
+            }
+            isSubmittingTx = true;
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                allTransactions.push(tx);
+                saveLocal();
+                document.getElementById('txAmount').value = '';
+                if (document.getElementById('txVolume')) document.getElementById('txVolume').value = '';
+                if (document.getElementById('txUnit')) document.getElementById('txUnit').value = '';
+                if (document.getElementById('txUnitPrice')) document.getElementById('txUnitPrice').value = '';
+                document.getElementById('txCode').value = '';
+                document.getElementById('txParty').value = '';
+                document.getElementById('txNote').value = '';
+                refreshAll();
+                showToast('TRANSAKSI TERSIMPAN!');
+                if (sheetsConfig.auto !== false && sheetsConfig.url) {
+                    const ok = await syncToSheets({ action: 'append', tx });
+                    if (ok) showToast('TRANSAKSI TERSIMPAN & DIKIRIM KE SHEETS!');
+                }
+                if (waConfig.auto && waConfig.webhook) sendWebhookWA(tx);
+            } finally {
+                isSubmittingTx = false;
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+
+        const txDateEl = document.getElementById('txDate');
+        if (txDateEl) txDateEl.value = new Date().toISOString().slice(0,10);
+        renderProjects();
+        refreshAll();
+
+        let deferredPwaPrompt = null;
+
+        function setupDynamicManifest() {
+            const link = document.getElementById('pwaManifestLink');
+            if (!link) return;
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#0f172a"/><path d="M36 92l60-48 60 48M52 84v68h88V84M96 104v34M82 120h28" fill="none" stroke="#f59e0b" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+            const manifest = {
+                name: 'KASPROYEK — Keuangan Proyek',
+                short_name: 'KASPROYEK',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#f1f5f9',
+                theme_color: '#0f172a',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+            try {
+                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                link.href = URL.createObjectURL(blob);
+            } catch (e) {}
+        }
+
+        async function installPWA() {
+            if (!deferredPwaPrompt) {
+                showToast('GUNAKAN MENU BROWSER > INSTAL / TAMBAH KE LAYAR UTAMA.', true);
+                return;
+            }
+            deferredPwaPrompt.prompt();
+            const choice = await deferredPwaPrompt.userChoice;
+            deferredPwaPrompt = null;
+            document.getElementById('installPwaBtn')?.classList.add('hidden');
+            if (choice.outcome === 'accepted') showToast('KASPROYEK BERHASIL DIINSTAL!');
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPwaPrompt = e;
+            document.getElementById('installPwaBtn')?.classList.remove('hidden');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            document.getElementById('installPwaBtn')?.classList.add('hidden');
+            showToast('APLIKASI KASPROYEK SIAP DIGUNAKAN.');
+        });
+
+        window.addEventListener('online', () => showToast('KONEKSI INTERNET KEMBALI AKTIF.'));
+        window.addEventListener('offline', () => showToast('MODE OFFLINE: DATA TETAP TERSIMPAN LOKAL.', true));
+
+        function registerServiceWorkerSafe() {
+            if (!('serviceWorker' in navigator)) return;
+            if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+            const swCode = `
+                const CACHE = 'kasproyek-pwa-v1';
+                self.addEventListener('install', (e) => { self.skipWaiting(); });
+                self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+                self.addEventListener('fetch', (e) => {
+                    if (e.request.method !== 'GET') return;
+                    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                });
+            `;
+            try {
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl).catch(() => {});
+            } catch (e) {}
+        }
+
+        setupDynamicManifest();
+        registerServiceWorkerSafe();
+    </script>
+</body>
+</html>
