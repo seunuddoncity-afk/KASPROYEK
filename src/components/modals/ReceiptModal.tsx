@@ -1,14 +1,13 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Download, MessageSquare, Printer } from 'lucide-react';
 import { ModalFrame } from './ModalFrame';
 import type { Transaction, WaConfig } from '../../types/kasproyek';
 import {
   buildWhatsAppUrl,
-  exportElementToPdf,
   formatRp,
-  getTodayIso,
   terbilang,
 } from '../../lib/format';
+import { smartPrint } from '../../lib/print';
 
 interface ReceiptModalProps {
   tx: Transaction;
@@ -25,8 +24,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onClose,
   onNotify,
 }) => {
-  const printRef = useRef<HTMLDivElement | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   const projectName = tx.project || activeProject;
   const waText = [
@@ -43,15 +42,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const waUrl = buildWhatsAppUrl(waConfig.phone, waText);
 
   const handleDownloadPdf = async () => {
-    if (!printRef.current) return;
     setExporting(true);
-    const filename = `KUITANSI_${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${tx.receiptNo || getTodayIso()}.pdf`;
-    const ok = await exportElementToPdf(printRef.current, filename, 'portrait');
-    setExporting(false);
-    if (ok) {
-      onNotify('File PDF kuitansi berhasil diunduh.');
-    } else {
-      onNotify('Gagal membuat PDF otomatis, gunakan tombol Cetak.', true);
+    try {
+      const { downloadReceiptPdf } = await import('../../lib/pdf');
+      const ok = await downloadReceiptPdf(tx, projectName);
+      if (ok) {
+        onNotify('File PDF kuitansi berhasil diunduh.');
+      } else {
+        onNotify('Gagal membuat PDF. Silakan coba lagi.', true);
+      }
+    } catch {
+      onNotify('Gagal memuat modul PDF. Silakan coba lagi.', true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      await smartPrint({
+        orientation: 'portrait',
+        onFallback: async () => {
+          const { downloadReceiptPdf } = await import('../../lib/pdf');
+          return downloadReceiptPdf(tx, projectName, { autoPrint: true });
+        },
+        onResult: onNotify,
+      });
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -84,16 +103,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            title="Cetak browser"
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            disabled={printing}
+            onClick={() => void handlePrint()}
+            title="Cetak kuitansi"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{printing ? 'Menyiapkan...' : 'Cetak'}</span>
           </button>
         </div>
       }
     >
-      <div className="p-6" ref={printRef}>
+      <div className="p-6">
         <div className="border-2 border-slate-800 rounded-xl p-6 space-y-5 bg-white uppercase">
           <div className="flex justify-between items-start gap-4 border-b-2 border-slate-800 pb-4">
             <div>

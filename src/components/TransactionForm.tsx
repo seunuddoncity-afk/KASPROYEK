@@ -1,11 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Lock, Pencil, PlusCircle, RotateCcw, Save, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Pencil,
+  PlusCircle,
+  RotateCcw,
+  Save,
+  X,
+} from 'lucide-react';
 import {
   DEFAULT_CATEGORIES,
   type Transaction,
   type TransactionType,
 } from '../types/kasproyek';
 import { formatDigitsInput, getTodayIso, parseDigits } from '../lib/format';
+import { scanReceiptFile, type ScannedReceiptData } from '../lib/scanReceipt';
+
+export interface FormPrefillPayload {
+  key: number;
+  label: string;
+  data: ScannedReceiptData;
+}
 
 export interface TransactionFormPayload {
   type: TransactionType;
@@ -21,22 +38,33 @@ export interface TransactionFormPayload {
 interface TransactionFormProps {
   activeProject: string;
   editingTx: Transaction | null;
+  prefillData?: FormPrefillPayload | null;
   isSubmitting: boolean;
   isLocked: boolean;
   onRequireAdmin: () => void;
+  onOpenWaInbox?: () => void;
   onSubmit: (payload: TransactionFormPayload, editingId: string | null) => void;
   onCancelEdit: () => void;
+  onNotify: (msg: string, isError?: boolean) => void;
 }
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
   activeProject,
   editingTx,
+  prefillData,
   isSubmitting,
   isLocked,
   onRequireAdmin,
+  onOpenWaInbox,
   onSubmit,
   onCancelEdit,
+  onNotify,
 }) => {
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const [scanStatus, setScanStatus] = useState<{ text: string; isError: boolean } | null>(null);
+
   const [type, setType] = useState<TransactionType>('income');
   const [amountStr, setAmountStr] = useState('');
   const [category, setCategory] = useState<string>(DEFAULT_CATEGORIES[0]);
@@ -66,7 +94,25 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       setReceiptUrl('');
       setShowReceiptField(false);
     }
+    setScanPreviewUrl(null);
+    setScanStatus(null);
   }, [editingTx]);
+
+  useEffect(() => {
+    if (!prefillData) return;
+    const { data, label } = prefillData;
+    setType(data.type);
+    setAmountStr(data.amount > 0 ? formatDigitsInput(String(data.amount)) : '');
+    if (data.category) setCategory(data.category);
+    if (data.date) setDate(data.date);
+    setCode(data.code || '');
+    setParty(data.party || '');
+    setNote(data.note || '');
+    setReceiptUrl('');
+    setShowReceiptField(false);
+    setScanPreviewUrl(null);
+    setScanStatus({ text: label, isError: false });
+  }, [prefillData]);
 
   const categoryOptions = useMemo(() => {
     const base = [...DEFAULT_CATEGORIES] as string[];
@@ -87,6 +133,57 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     setNote('');
     setReceiptUrl('');
     setDate(getTodayIso());
+    setScanPreviewUrl(null);
+    setScanStatus(null);
+  };
+
+  const handleScanFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsScanning(true);
+    setScanStatus(null);
+    try {
+      const { data, previewUrl } = await scanReceiptFile(file);
+      setScanPreviewUrl(previewUrl);
+      setType(data.type);
+      if (data.amount > 0) {
+        setAmountStr(formatDigitsInput(String(data.amount)));
+      }
+      if (data.category) {
+        setCategory(data.category);
+      }
+      if (data.date) {
+        setDate(data.date);
+      }
+      if (data.code) {
+        setCode(data.code);
+      }
+      if (data.party) {
+        setParty(data.party);
+      }
+      if (data.note) {
+        setNote(data.note);
+      }
+      const msg =
+        data.amount > 0
+          ? 'Struk terbaca — periksa data lalu klik Simpan.'
+          : 'Sebagian data terbaca — lengkapi nominal lalu Simpan.';
+      setScanStatus({ text: msg, isError: false });
+      onNotify(
+        data.amount > 0
+          ? 'Struk berhasil dibaca otomatis.'
+          : 'Struk terbaca sebagian — silakan lengkapi nominal.',
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal membaca gambar struk.';
+      setScanStatus({ text: message, isError: true });
+      onNotify(message, true);
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -162,17 +259,97 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               Masuk sebagai Admin untuk menambah, mengubah, atau menghapus transaksi kas proyek.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onRequireAdmin}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Login Admin</span>
-          </button>
+          <div className="flex flex-col gap-2 max-w-[220px] mx-auto pt-1">
+            {onOpenWaInbox && (
+              <button
+                type="button"
+                onClick={onOpenWaInbox}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Kirim Struk (Tanpa Login)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onRequireAdmin}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Login Admin</span>
+            </button>
+          </div>
         </div>
       ) : (
       <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        {/* Receipt Scanner */}
+        <div className="space-y-2">
+          <input
+            ref={scanInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/*"
+            className="hidden"
+            onChange={(e) => void handleScanFileChange(e)}
+          />
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => scanInputRef.current?.click()}
+            className="w-full py-2.5 px-3 rounded-lg border border-dashed border-amber-400 bg-amber-50/70 hover:bg-amber-50 text-amber-900 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            {isScanning ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
+                <span>Membaca foto struk...</span>
+              </>
+            ) : (
+              <>
+                <Camera className="w-4 h-4 text-amber-700" />
+                <span>Foto / Kirim Struk (Baca Otomatis)</span>
+              </>
+            )}
+          </button>
+
+          {(scanPreviewUrl || scanStatus) && (
+            <div
+              className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-[11px] leading-snug ${
+                scanStatus?.isError
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }`}
+            >
+              {scanPreviewUrl && (
+                <img
+                  src={scanPreviewUrl}
+                  alt="Pratinjau struk"
+                  className="w-10 h-10 rounded object-cover border border-black/10 shrink-0"
+                />
+              )}
+              <div className="flex-1 min-w-0 pt-0.5">
+                {scanStatus && (
+                  <div className="flex items-start gap-1 font-medium">
+                    {!scanStatus.isError && (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <span>{scanStatus.text}</span>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setScanPreviewUrl(null);
+                  setScanStatus(null);
+                }}
+                aria-label="Tutup pratinjau struk"
+                className="p-0.5 rounded text-slate-500 hover:bg-black/5 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Type Segmented Toggle */}
         <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
           <button

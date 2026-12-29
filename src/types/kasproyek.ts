@@ -31,6 +31,24 @@ export interface WaConfig {
   auto: boolean;
 }
 
+export interface WaInboxItem {
+  id: string;
+  senderPhone: string;
+  senderName: string;
+  receivedAt: string;
+  caption: string;
+  source: 'webhook' | 'manual';
+  parsed: {
+    type: TransactionType;
+    amount: number;
+    category: string;
+    date: string;
+    party: string;
+    code: string;
+    note: string;
+  };
+}
+
 export interface AdminAccessConfig {
   extraAdminEmails: string[];
   lockTransactions: boolean;

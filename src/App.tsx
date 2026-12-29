@@ -15,6 +15,7 @@ import {
   type TableTypeFilter,
   type Transaction,
   type WaConfig,
+  type WaInboxItem,
   type WorkbookSheetInfo,
 } from './types/kasproyek';
 import {
@@ -30,16 +31,26 @@ import {
   readWorkbookSheets,
 } from './lib/excel';
 import {
+  clearAccessToken,
+  getAccessToken,
   initAdminAuth,
   isAdminUser,
   isOwnerEmail,
 } from './lib/googleAuth';
+import {
+  loadSavedSheetsMeta,
+  persistSavedSheetsMeta,
+  saveTransactionsToSheet,
+  SheetsAuthError,
+  type SavedSheetsMeta,
+} from './lib/googleSheets';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { Header } from './components/Header';
 import { ProjectToolbar } from './components/ProjectToolbar';
 import { KpiStrip } from './components/KpiStrip';
 import {
   TransactionForm,
+  type FormPrefillPayload,
   type TransactionFormPayload,
 } from './components/TransactionForm';
 import { TransactionTable } from './components/TransactionTable';
@@ -49,6 +60,7 @@ import { ReceiptModal } from './components/modals/ReceiptModal';
 import { RecapModal } from './components/modals/RecapModal';
 import { GoogleSheetsModal } from './components/modals/GoogleSheetsModal';
 import { AdminModal } from './components/modals/AdminModal';
+import { WaInboxModal } from './components/modals/WaInboxModal';
 import {
   ReceiptImageModal,
   WaConfigModal,
@@ -115,6 +127,7 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [sheetsMeta, setSheetsMeta] = useState<SavedSheetsMeta>(() => loadSavedSheetsMeta());
 
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all');
   const [customDateRange, setCustomDateRange] = useState<CustomDateRange>({
@@ -133,6 +146,25 @@ export default function App() {
   const [showGoogleSheets, setShowGoogleSheets] = useState(false);
   const [showRecapModal, setShowRecapModal] = useState(false);
   const [showWaModal, setShowWaModal] = useState(false);
+  const [showWaInbox, setShowWaInbox] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('kirim') === 'struk';
+    } catch {
+      return false;
+    }
+  });
+  const [waInboxInitialTab, setWaInboxInitialTab] = useState<'inbox' | 'submit' | undefined>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('kirim') === 'struk'
+        ? 'submit'
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [waInboxItems, setWaInboxItems] = useState<WaInboxItem[]>([]);
+  const [waInboxLoading, setWaInboxLoading] = useState(false);
+  const [formPrefill, setFormPrefill] = useState<FormPrefillPayload | null>(null);
   const [activeReceiptTx, setActiveReceiptTx] = useState<Transaction | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null);
@@ -141,6 +173,12 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const formWrapperRef = useRef<HTMLDivElement | null>(null);
   const emptyImportInputRef = useRef<HTMLInputElement | null>(null);
+  const hasMountedTxRef = useRef(false);
+  const skipNextAutoSyncRef = useRef(false);
+  const autoSyncTimerRef = useRef<number | null>(null);
+  const autoSyncRunningRef = useRef(false);
+  const autoSyncPendingRef = useRef(false);
+  const autoSyncNoticeShownRef = useRef(false);
 
   const isOnline = useOnlineStatus();
 
@@ -293,6 +331,113 @@ export default function App() {
       transactions.filter((tx) => (tx.project || DEFAULT_PROJECT) === activeProject),
     [transactions, activeProject],
   );
+
+  // Refs so auto-sync always reads fresh state without re-triggering on lastSavedAt updates
+  const transactionsRef = useRef(transactions);
+  const activeProjectRef = useRef(activeProject);
+  const isOnlineRef = useRef(isOnline);
+  const sheetsMetaRef = useRef(sheetsMeta);
+
+  useEffect(() => {
+    transactionsRef.current = transactions;
+  }, [transactions]);
+  useEffect(() => {
+    activeProjectRef.current = activeProject;
+  }, [activeProject]);
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
+  useEffect(() => {
+    sheetsMetaRef.current = sheetsMeta;
+  }, [sheetsMeta]);
+
+  // Auto-save transactions to Google Sheets when enabled & session token is active
+  const runAutoSyncToSheets = useCallback(async () => {
+    const meta = sheetsMetaRef.current;
+    if (!meta.autoSync || !meta.spreadsheetId || !meta.selectedTab) {
+      return;
+    }
+    if (!isOnlineRef.current) {
+      if (!autoSyncNoticeShownRef.current) {
+        autoSyncNoticeShownRef.current = true;
+        notify('Mode offline — perubahan akan tersimpan lokal.', true);
+      }
+      return;
+    }
+    const token = getAccessToken();
+    if (!token) {
+      if (!autoSyncNoticeShownRef.current) {
+        autoSyncNoticeShownRef.current = true;
+        notify('Data tersimpan lokal. Masuk di menu Google Sheets untuk lanjut simpan otomatis.', true);
+      }
+      return;
+    }
+    if (autoSyncRunningRef.current) {
+      autoSyncPendingRef.current = true;
+      return;
+    }
+    autoSyncRunningRef.current = true;
+    autoSyncNoticeShownRef.current = false;
+    try {
+      const currentTx = transactionsRef.current;
+      const currentProject = activeProjectRef.current;
+      const targetRows =
+        meta.autoSyncScope === 'active'
+          ? currentTx.filter((tx) => (tx.project || DEFAULT_PROJECT) === currentProject)
+          : currentTx;
+      await saveTransactionsToSheet(
+        token,
+        meta.spreadsheetId,
+        meta.selectedTab,
+        targetRows,
+        'replace',
+      );
+      const updatedMeta: SavedSheetsMeta = {
+        ...sheetsMetaRef.current,
+        lastSavedAt: new Date().toLocaleString('id-ID'),
+      };
+      sheetsMetaRef.current = updatedMeta;
+      setSheetsMeta(updatedMeta);
+      persistSavedSheetsMeta(updatedMeta);
+      notify(`Tersimpan otomatis ke Google Sheets (${meta.selectedTab}).`);
+    } catch (err) {
+      if (err instanceof SheetsAuthError) {
+        clearAccessToken();
+        autoSyncNoticeShownRef.current = true;
+        notify('Sesi Google Sheets berakhir. Masuk kembali di menu Google Sheets.', true);
+      } else {
+        notify('Gagal simpan otomatis ke Google Sheets.', true);
+      }
+    } finally {
+      autoSyncRunningRef.current = false;
+      if (autoSyncPendingRef.current) {
+        autoSyncPendingRef.current = false;
+        void runAutoSyncToSheets();
+      }
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    if (!hasMountedTxRef.current) {
+      hasMountedTxRef.current = true;
+      return;
+    }
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+    const meta = sheetsMetaRef.current;
+    if (!meta.autoSync || !meta.spreadsheetId || !meta.selectedTab) {
+      return;
+    }
+    if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
+    autoSyncTimerRef.current = window.setTimeout(() => {
+      void runAutoSyncToSheets();
+    }, 1200);
+    return () => {
+      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
+    };
+  }, [transactions, runAutoSyncToSheets]);
 
   // Handlers: Transactions
   const handleFormSubmit = async (
@@ -549,6 +694,7 @@ export default function App() {
 
   const handleImportFromGoogleSheet = (incoming: Transaction[]): number => {
     if (!incoming.length) return 0;
+    skipNextAutoSyncRef.current = true;
     const nextProjects = [...projects];
     incoming.forEach((tx) => {
       const pName = (tx.project || activeProject || DEFAULT_PROJECT).toUpperCase();
@@ -557,6 +703,100 @@ export default function App() {
     setProjects(nextProjects);
     setTransactions((prev) => [...prev, ...incoming]);
     return incoming.length;
+  };
+
+  // Handlers: Incoming WhatsApp receipts
+  const refreshWaInbox = useCallback(async () => {
+    setWaInboxLoading(true);
+    try {
+      const res = await fetch('/api/wa-incoming');
+      if (!res.ok) return;
+      const data = (await res.json()) as { items?: WaInboxItem[] };
+      if (Array.isArray(data.items)) {
+        setWaInboxItems(data.items);
+      }
+    } catch {
+      // Ignore transient offline error
+    } finally {
+      setWaInboxLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshWaInbox();
+  }, [refreshWaInbox]);
+
+  const handleDismissWaItem = async (itemId: string) => {
+    if (txLocked) {
+      setShowWaInbox(false);
+      requireAdminPrompt('menghapus struk WhatsApp dari kotak masuk');
+      return;
+    }
+    try {
+      await fetch(`/api/wa-incoming/${encodeURIComponent(itemId)}/dismiss`, {
+        method: 'POST',
+      });
+    } catch {
+      // Remove locally even if server call fails
+    }
+    setWaInboxItems((prev) => prev.filter((item) => item.id !== itemId));
+  };
+
+  const handleImportWaItem = async (item: WaInboxItem) => {
+    if (txLocked) {
+      setShowWaInbox(false);
+      requireAdminPrompt('memasukkan struk WhatsApp ke kas');
+      return;
+    }
+    const ts = Date.now();
+    const txDate = item.parsed.date || getTodayIso();
+    const newTx: Transaction = {
+      id: `tx-${ts}`,
+      receiptNo: `KWT-${txDate.replace(/-/g, '')}-${String(ts).slice(-3)}`,
+      code: item.parsed.code || '',
+      project: activeProject,
+      type: item.parsed.type,
+      amount: item.parsed.amount,
+      volume: 1,
+      unit: 'LS',
+      unitPrice: item.parsed.amount,
+      category: item.parsed.category || 'LAINNYA',
+      date: txDate,
+      party: item.parsed.party || item.senderName || '-',
+      note: item.parsed.note || item.caption.toUpperCase() || '-',
+      fingerprint: '',
+    };
+    newTx.fingerprint = buildTxFingerprint(newTx, activeProject);
+
+    if (isDuplicateTx(transactions, newTx)) {
+      notify('Transaksi dari struk WhatsApp ini sudah ada di daftar.', true);
+      await handleDismissWaItem(item.id);
+      return;
+    }
+
+    setTransactions((prev) => [newTx, ...prev]);
+    await handleDismissWaItem(item.id);
+    notify(`Struk dari ${item.senderName} ditambahkan ke ${activeProject}.`);
+  };
+
+  const handleReviewWaItem = async (item: WaInboxItem) => {
+    if (txLocked) {
+      setShowWaInbox(false);
+      requireAdminPrompt('meninjau dan mencatat struk WhatsApp');
+      return;
+    }
+    setEditingTx(null);
+    setFormPrefill({
+      key: Date.now(),
+      label: `Dari WA ${item.senderName}${item.senderPhone && item.senderPhone !== '-' ? ` (+${item.senderPhone})` : ''} — periksa lalu klik Simpan.`,
+      data: {
+        ...item.parsed,
+        party: item.parsed.party || item.senderName || '',
+      },
+    });
+    await handleDismissWaItem(item.id);
+    setShowWaInbox(false);
+    formWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
@@ -580,9 +820,15 @@ export default function App() {
           activeProject={activeProject}
           manageProjectsLocked={projectImportLocked}
           waSettingsLocked={settingsLocked}
+          waInboxCount={waInboxItems.length}
           onSwitchProject={handleSwitchProject}
           onOpenManageProjects={handleOpenManageProjects}
           onOpenWaSettings={handleOpenWaSettings}
+          onOpenWaInbox={() => {
+            setWaInboxInitialTab(undefined);
+            setShowWaInbox(true);
+            void refreshWaInbox();
+          }}
           periodFilter={periodFilter}
           onChangePeriod={handleChangePeriod}
           customDateRange={customDateRange}
@@ -595,11 +841,18 @@ export default function App() {
             <TransactionForm
               activeProject={activeProject}
               editingTx={editingTx}
+              prefillData={formPrefill}
               isSubmitting={isSubmitting}
               isLocked={txLocked}
               onRequireAdmin={() => setShowAdminModal(true)}
+              onOpenWaInbox={() => {
+                setWaInboxInitialTab('submit');
+                setShowWaInbox(true);
+                void refreshWaInbox();
+              }}
               onSubmit={handleFormSubmit}
               onCancelEdit={() => setEditingTx(null)}
+              onNotify={notify}
             />
           </div>
 
@@ -724,7 +977,29 @@ export default function App() {
           allTransactions={transactions}
           activeProjectTransactions={activeProjectAllTransactions}
           onImportFromSheet={handleImportFromGoogleSheet}
+          onSheetsMetaChange={(nextMeta) => {
+            autoSyncNoticeShownRef.current = false;
+            setSheetsMeta(nextMeta);
+          }}
           onClose={() => setShowGoogleSheets(false)}
+          onNotify={notify}
+        />
+      )}
+
+      {showWaInbox && (
+        <WaInboxModal
+          items={waInboxItems}
+          loading={waInboxLoading}
+          activeProject={activeProject}
+          approvalLocked={txLocked}
+          initialTab={waInboxInitialTab}
+          onRefresh={refreshWaInbox}
+          onItemCreated={(item) => setWaInboxItems((prev) => [item, ...prev])}
+          onImportItem={handleImportWaItem}
+          onReviewInForm={handleReviewWaItem}
+          onDismissItem={handleDismissWaItem}
+          onRequireAdmin={() => setShowAdminModal(true)}
+          onClose={() => setShowWaInbox(false)}
           onNotify={notify}
         />
       )}

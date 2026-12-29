@@ -24,9 +24,10 @@ import {
   createKasproyekSpreadsheet,
   extractSpreadsheetId,
   fetchSpreadsheetMeta,
+  loadSavedSheetsMeta,
+  persistSavedSheetsMeta,
   readSheetValues,
   saveTransactionsToSheet,
-  SHEETS_STORAGE_KEY,
   SheetsAuthError,
   type SavedSheetsMeta,
   type SpreadsheetMeta,
@@ -38,6 +39,7 @@ interface GoogleSheetsModalProps {
   allTransactions: Transaction[];
   activeProjectTransactions: Transaction[];
   onImportFromSheet: (transactions: Transaction[]) => number;
+  onSheetsMetaChange: (meta: SavedSheetsMeta) => void;
   onClose: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -45,26 +47,12 @@ interface GoogleSheetsModalProps {
 type SaveScope = 'active' | 'all';
 type SaveMode = 'replace' | 'append';
 
-function loadSavedMeta(): SavedSheetsMeta {
-  try {
-    const raw = localStorage.getItem(SHEETS_STORAGE_KEY);
-    if (!raw) return { spreadsheetId: '', selectedTab: '' };
-    const parsed = JSON.parse(raw) as Partial<SavedSheetsMeta>;
-    return {
-      spreadsheetId: String(parsed.spreadsheetId || ''),
-      selectedTab: String(parsed.selectedTab || ''),
-      lastSavedAt: parsed.lastSavedAt || '',
-    };
-  } catch {
-    return { spreadsheetId: '', selectedTab: '' };
-  }
-}
-
 export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
   activeProject,
   allTransactions,
   activeProjectTransactions,
   onImportFromSheet,
+  onSheetsMetaChange,
   onClose,
   onNotify,
 }) => {
@@ -75,13 +63,15 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [savedMeta, setSavedMeta] = useState<SavedSheetsMeta>(() => loadSavedMeta());
-  const [sheetUrlInput, setSheetUrlInput] = useState(() => loadSavedMeta().spreadsheetId);
+  const [savedMeta, setSavedMeta] = useState<SavedSheetsMeta>(() => loadSavedSheetsMeta());
+  const [sheetUrlInput, setSheetUrlInput] = useState(() => loadSavedSheetsMeta().spreadsheetId);
   const [newSheetTitle, setNewSheetTitle] = useState(`KASPROYEK - ${activeProject}`);
   const [meta, setMeta] = useState<SpreadsheetMeta | null>(null);
   const [selectedTab, setSelectedTab] = useState('');
 
-  const [saveScope, setSaveScope] = useState<SaveScope>('active');
+  const [saveScope, setSaveScope] = useState<SaveScope>(
+    () => loadSavedSheetsMeta().autoSyncScope || 'all',
+  );
   const [saveMode, setSaveMode] = useState<SaveMode>('replace');
   const [pendingConfirm, setPendingConfirm] = useState<'save' | 'create' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,11 +79,8 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
   const persistMeta = (next: SavedSheetsMeta) => {
     setSavedMeta(next);
-    try {
-      localStorage.setItem(SHEETS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore quota errors
-    }
+    persistSavedSheetsMeta(next);
+    onSheetsMetaChange(next);
   };
 
   useEffect(() => {
@@ -136,9 +123,10 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
         '';
       setSelectedTab(preferredTab);
       persistMeta({
+        ...savedMeta,
         spreadsheetId: loaded.spreadsheetId,
+        spreadsheetTitle: loaded.title,
         selectedTab: preferredTab,
-        lastSavedAt: savedMeta.lastSavedAt,
       });
     } catch (err) {
       if (err instanceof SheetsAuthError) {
@@ -211,8 +199,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
       );
       const nowStr = new Date().toLocaleString('id-ID');
       persistMeta({
+        ...savedMeta,
         spreadsheetId: meta.spreadsheetId,
+        spreadsheetTitle: meta.title,
         selectedTab,
+        autoSyncScope: saveScope,
         lastSavedAt: nowStr,
       });
       setPendingConfirm(null);
@@ -261,7 +252,10 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
       const nowStr = new Date().toLocaleString('id-ID');
       persistMeta({
         spreadsheetId: created.spreadsheetId,
+        spreadsheetTitle: created.title,
         selectedTab: firstTab,
+        autoSync: true,
+        autoSyncScope: saveScope,
         lastSavedAt: nowStr,
       });
       setPendingConfirm(null);
@@ -495,7 +489,17 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     <select
                       id="sheetSaveScope"
                       value={saveScope}
-                      onChange={(e) => setSaveScope(e.target.value as SaveScope)}
+                      onChange={(e) => {
+                        const nextScope = e.target.value as SaveScope;
+                        setSaveScope(nextScope);
+                        persistMeta({
+                          ...savedMeta,
+                          spreadsheetId: meta.spreadsheetId,
+                          spreadsheetTitle: meta.title,
+                          selectedTab,
+                          autoSyncScope: nextScope,
+                        });
+                      }}
                       className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-amber-500"
                     >
                       <option value="active">
@@ -580,6 +584,43 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     </button>
                   </div>
                 )}
+
+                {/* Auto-Sync Toggle */}
+                <label
+                  htmlFor="sheetsAutoSyncToggle"
+                  className="flex items-start justify-between gap-3 p-3 rounded-lg bg-white border border-slate-200 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      Simpan otomatis setiap ada perubahan
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                      Otomatis memperbarui isi tab &ldquo;{selectedTab || '-'}&rdquo; ({saveScope === 'active' ? 'proyek aktif' : 'semua proyek'}) setiap kali transaksi ditambah, diubah, dihapus, atau diimpor selama sesi Google aktif.
+                    </p>
+                  </div>
+                  <input
+                    id="sheetsAutoSyncToggle"
+                    type="checkbox"
+                    checked={Boolean(savedMeta.autoSync)}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      persistMeta({
+                        ...savedMeta,
+                        spreadsheetId: meta.spreadsheetId,
+                        spreadsheetTitle: meta.title,
+                        selectedTab,
+                        autoSync: enabled,
+                        autoSyncScope: saveScope,
+                      });
+                      onNotify(
+                        enabled
+                          ? `Simpan otomatis aktif ke "${meta.title}" (${selectedTab}).`
+                          : 'Simpan otomatis dinonaktifkan.',
+                      );
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-emerald-600 cursor-pointer"
+                  />
+                </label>
               </div>
             )}
 

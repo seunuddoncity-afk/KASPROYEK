@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Download, MessageSquare, Printer } from 'lucide-react';
 import { ModalFrame } from './ModalFrame';
 import type {
@@ -9,11 +9,11 @@ import type {
 } from '../../types/kasproyek';
 import {
   buildWhatsAppUrl,
-  exportElementToPdf,
   formatRp,
   getPeriodLabel,
   getTodayIso,
 } from '../../lib/format';
+import { smartPrint } from '../../lib/print';
 
 interface RecapModalProps {
   activeProject: string;
@@ -34,8 +34,8 @@ export const RecapModal: React.FC<RecapModalProps> = ({
   onClose,
   onNotify,
 }) => {
-  const printRef = useRef<HTMLDivElement | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   let totalIncome = 0;
   let totalExpense = 0;
@@ -60,19 +60,61 @@ export const RecapModal: React.FC<RecapModalProps> = ({
   const waUrl = buildWhatsAppUrl(waConfig.phone, waText);
 
   const handleDownloadPdf = async () => {
-    if (!printRef.current) return;
     setExporting(true);
+    try {
+      const rangeSuffix =
+        periodFilter === 'custom' && (customDateRange?.startDate || customDateRange?.endDate)
+          ? `${customDateRange.startDate || 'awal'}_sd_${customDateRange.endDate || 'akhir'}`
+          : getTodayIso();
+      const safeProject = activeProject.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const filename = `REKAP_${safeProject}_${rangeSuffix}.pdf`;
+      const { downloadRecapPdf } = await import('../../lib/pdf');
+      const ok = await downloadRecapPdf({
+        projectName: activeProject,
+        periodLabel,
+        transactions,
+        filename,
+      });
+      if (ok) {
+        onNotify('File PDF rekap berhasil diunduh.');
+      } else {
+        onNotify('Gagal membuat PDF. Silakan coba lagi.', true);
+      }
+    } catch {
+      onNotify('Gagal memuat modul PDF. Silakan coba lagi.', true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const getRecapFilename = () => {
     const rangeSuffix =
       periodFilter === 'custom' && (customDateRange?.startDate || customDateRange?.endDate)
         ? `${customDateRange.startDate || 'awal'}_sd_${customDateRange.endDate || 'akhir'}`
         : getTodayIso();
-    const filename = `REKAP_${activeProject.replace(/[^a-zA-Z0-9_-]/g, '_')}_${rangeSuffix}.pdf`;
-    const ok = await exportElementToPdf(printRef.current, filename, 'landscape');
-    setExporting(false);
-    if (ok) {
-      onNotify('File PDF rekap berhasil diunduh.');
-    } else {
-      onNotify('Gagal membuat PDF otomatis, gunakan tombol Cetak.', true);
+    const safeProject = activeProject.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    return `REKAP_${safeProject}_${rangeSuffix}.pdf`;
+  };
+
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      await smartPrint({
+        orientation: 'landscape',
+        onFallback: async () => {
+          const { downloadRecapPdf } = await import('../../lib/pdf');
+          return downloadRecapPdf({
+            projectName: activeProject,
+            periodLabel,
+            transactions,
+            filename: getRecapFilename(),
+            autoPrint: true,
+          });
+        },
+        onResult: onNotify,
+      });
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -109,16 +151,18 @@ export const RecapModal: React.FC<RecapModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            title="Cetak browser"
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            disabled={printing}
+            onClick={() => void handlePrint()}
+            title="Cetak rekap"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{printing ? 'Menyiapkan...' : 'Cetak'}</span>
           </button>
         </div>
       }
     >
-      <div className="p-6 space-y-5 bg-white" ref={printRef}>
+      <div className="p-6 space-y-5 bg-white">
         <div className="flex items-start justify-between border-b border-slate-200 pb-3">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">

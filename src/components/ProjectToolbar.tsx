@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarRange, FolderKanban, Lock, MessageSquare, RotateCcw } from 'lucide-react';
+import { CalendarRange, FolderKanban, Inbox, Lock, MessageSquare, RotateCcw } from 'lucide-react';
 import type { CustomDateRange, PeriodFilter } from '../types/kasproyek';
 
 interface ProjectToolbarProps {
@@ -7,9 +7,11 @@ interface ProjectToolbarProps {
   activeProject: string;
   manageProjectsLocked: boolean;
   waSettingsLocked: boolean;
+  waInboxCount: number;
   onSwitchProject: (name: string) => void;
   onOpenManageProjects: () => void;
   onOpenWaSettings: () => void;
+  onOpenWaInbox: () => void;
   periodFilter: PeriodFilter;
   onChangePeriod: (period: PeriodFilter) => void;
   customDateRange: CustomDateRange;
@@ -29,9 +31,11 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
   activeProject,
   manageProjectsLocked,
   waSettingsLocked,
+  waInboxCount,
   onSwitchProject,
   onOpenManageProjects,
   onOpenWaSettings,
+  onOpenWaInbox,
   periodFilter,
   onChangePeriod,
   customDateRange,
@@ -77,6 +81,19 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
               <FolderKanban className="w-3.5 h-3.5 text-amber-600" />
             )}
             <span>Kelola Proyek</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenWaInbox}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Inbox className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Struk WA</span>
+            {waInboxCount > 0 && (
+              <span className="font-mono text-[11px] font-bold text-emerald-700">
+                ({waInboxCount})
+              </span>
+            )}
           </button>
           <button
             type="button"

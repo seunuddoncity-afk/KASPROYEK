@@ -179,39 +179,6 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
-export async function exportElementToPdf(
-  element: HTMLElement,
-  filename: string,
-  orientation: 'portrait' | 'landscape',
-): Promise<boolean> {
-  try {
-    const html2pdfModule = await import('html2pdf.js');
-    const html2pdf = html2pdfModule.default;
-    const blob = await html2pdf()
-      .set({
-        margin: 10,
-        filename,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-        jsPDF: { unit: 'mm', format: 'a4', orientation },
-      })
-      .from(element)
-      .outputPdf('blob');
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function sendWebhookWA(config: WaConfig, tx: Transaction): Promise<void> {
   if (!config.webhook || !isSafeUrl(config.webhook)) return;
   const message = [

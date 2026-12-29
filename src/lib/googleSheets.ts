@@ -18,6 +18,47 @@ export interface SavedSheetsMeta {
   spreadsheetId: string;
   selectedTab: string;
   lastSavedAt?: string;
+  spreadsheetTitle?: string;
+  autoSync?: boolean;
+  autoSyncScope?: 'active' | 'all';
+}
+
+export function loadSavedSheetsMeta(): SavedSheetsMeta {
+  try {
+    const raw = localStorage.getItem(SHEETS_STORAGE_KEY);
+    if (!raw) {
+      return {
+        spreadsheetId: '',
+        selectedTab: '',
+        autoSync: false,
+        autoSyncScope: 'all',
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<SavedSheetsMeta>;
+    return {
+      spreadsheetId: String(parsed.spreadsheetId || ''),
+      selectedTab: String(parsed.selectedTab || ''),
+      lastSavedAt: parsed.lastSavedAt || '',
+      spreadsheetTitle: parsed.spreadsheetTitle || '',
+      autoSync: Boolean(parsed.autoSync),
+      autoSyncScope: parsed.autoSyncScope === 'active' ? 'active' : 'all',
+    };
+  } catch {
+    return {
+      spreadsheetId: '',
+      selectedTab: '',
+      autoSync: false,
+      autoSyncScope: 'all',
+    };
+  }
+}
+
+export function persistSavedSheetsMeta(meta: SavedSheetsMeta): void {
+  try {
+    localStorage.setItem(SHEETS_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore quota errors
+  }
 }
 
 export class SheetsAuthError extends Error {
